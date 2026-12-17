@@ -11,6 +11,7 @@ import { isFrameSyncFrozen, SAME_FRAME_WINDOW_US } from './animation/frameSync.j
 import { startStageLoop, stopStageLoop } from './animation/frameLoops.js';
 import { setClipIfChanged } from './actors/writes.js';
 import { resolveCrossFade, adaptiveColorTweener, hexToColorArray, hexToRgb, rgbToHex } from './animation/colors.js';
+import { getAllocatedSize } from './actors/geometry.js';
 // Room around the glass rect for the shader's edge effects.
 const SHADER_PADDING = 20;
 
@@ -54,7 +55,7 @@ export class OsdManager {
         this._adaptiveTimerId = 0;
         this._adaptiveInFlight = false;
         this._styledActors = new Map();
-        this._glassExpand = 12;
+        this._glassExpand = 0;
         this._baseTint = 0.08;
         this._osdYOffset = 0;
         this._isFirstAdaptiveRun = true;
@@ -176,7 +177,7 @@ export class OsdManager {
         this._isEffectActive = true;
         this._adaptiveConfig.enabled = this._settings.get_boolean('osd-enable-adaptive-text-color');
         this._adaptiveConfig.sampleIntervalMs = this._settings.get_int('osd-sample-interval-ms');
-        this._glassExpand = this._settings.get_int('osd-glass-expand');
+        this._glassExpand = 0;
         this._baseTint = this._settings.get_double('osd-tint-strength');
         this._osdYOffset = this._settings.get_int('osd-y-offset');
         let osdWindows = Main.osdWindowManager._osdWindows;
@@ -223,6 +224,8 @@ export class OsdManager {
             return;
         }
         targetBox.add_style_class_name('liquid-glass-transparent');
+        if (osdWindow.add_style_class_name)
+            osdWindow.add_style_class_name('liquid-glass-transparent');
         targetBox.translation_y = -this._osdYOffset;
         const glass = new BackdropGlass({
             extensionPath: this.extensionPath, settings: this._settings, logger: this._logger, owner: 'osd',
@@ -244,16 +247,21 @@ export class OsdManager {
         else {
             Main.layoutManager.uiGroup.add_child(glass);
         }
-        let blurRadius = this._settings.get_int('osd-blur-radius');
+        let blurRadius = 6;
         let tintColorStr = this._settings.get_string('osd-tint-color');
-        let cornerRadius = this._settings.get_double('osd-corner-radius');
+        let cornerRadius = 24.0;
         let brightness = this._settings.get_double('osd-brightness');
         let saturation = this._settings.get_double('osd-saturation');
         let contrast = this._settings.get_double('osd-contrast');
+        const displacement = 36.0;
+        const chroma = 0.50;
         glass.setPadding(SHADER_PADDING);
         glass.setTintColor(...hexToColorArray(tintColorStr));
         glass.setTintStrength(this._baseTint);
-        glass.setCornerRadius(cornerRadius);
+        glass.setCornerRadius(24.0);
+        glass.setDisplacementScale(displacement);
+        glass.setChromaStrength(chroma);
+        glass.setRimIntensity(0.95);
         glass.setIsDock(false);
         glass.setBrightness(brightness);
         glass.setSaturation(saturation);
@@ -289,7 +297,7 @@ export class OsdManager {
         const glass = state.glass;
         if (!glass || !state.targetBox)
             return;
-        let [w, h] = state.targetBox.get_size();
+        let [w, h] = getAllocatedSize(state.targetBox);
         let [absX, absY] = state.targetBox.get_transformed_position();
         if (Number.isNaN(absX) || Number.isNaN(absY))
             return;
@@ -352,6 +360,12 @@ export class OsdManager {
             glass.setShadowMaxRadius(SHADOW_MAX_RADIUS);
             glass.setResolution(screenW, screenH);
             glass.setGlassGeometry(localBgX, localBgY, bgW, bgH);
+            glass.setCornerRadius(24.0);
+            const displacement = this._settings?.get_double('glass-displacement-scale') || 36.0;
+            glass.setDisplacementScale(displacement);
+            glass.setChromaStrength(0.50);
+            glass.setRimIntensity(0.95);
+            glass.setBlurRadius(6);
             state._lastBgW = bgW;
             state._lastBgH = bgH;
             state._lastBgX = bgX_abs;

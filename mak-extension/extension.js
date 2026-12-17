@@ -66,6 +66,14 @@ export default class MakExtension extends Extension {
             this._zen = new ZenModule(this);
         }
 
+        try {
+            const { AnimationsModule } = await import(`./modules/animations/animationsModule.js?v=${Date.now()}`);
+            this._animations = new AnimationsModule(this);
+        } catch (err) {
+            console.warn('[Mak] Dynamic Animations import error:', err);
+            this._animations = null;
+        }
+
         this._settingsChangedId = this._settings.connect('changed', (settings, key) => {
             this._onSettingChanged(key);
         });
@@ -93,6 +101,8 @@ export default class MakExtension extends Extension {
         if (this._settings.get_boolean('blur-enabled')) {
             try { this._blur.enable(); } catch (e) { console.error('[Mak Blur] Enable error:', e); }
         }
+
+        try { this._animations?.enable(); } catch (e) { console.error('[Mak Animations] Enable error:', e); }
 
         try { this._zen.enable(); } catch (e) { console.error('[Mak Zen] Enable error:', e); }
 
@@ -156,6 +166,7 @@ export default class MakExtension extends Extension {
             this._settingsChangedId = 0;
         }
 
+        try { this._animations?.disable(); } catch (e) {}
         try { this._zen?.disable(); } catch (e) {}
         try { this._dock?.disable(); } catch (e) {}
         try { this._topbar?.disable(); } catch (e) {}
@@ -164,6 +175,8 @@ export default class MakExtension extends Extension {
         try { this._windowCorners?.disable(); } catch (e) {}
         try { this._blur?.disable(); } catch (e) {}
         try { this._menuStyle?.disable(); } catch (e) {}
+
+        this._animations = null;
 
         this._zen = null;
         this._dock = null;

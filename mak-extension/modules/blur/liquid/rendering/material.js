@@ -69,11 +69,11 @@ export class MaterialSettings {
             this._uniforms.set('highlight_backdrop_color', 1.0);
             this._uniforms.set('specular_intensity', 0.0);
             this._uniforms.set('shininess', 42.0);
-            this._uniforms.set('rim_width', 2.3);
-            this._uniforms.set('rim_intensity', 0.5);
-            this._uniforms.set('rim_directional_power', 1.9);
-            this._uniforms.set('rim_power', 3.0);
-            this._uniforms.set('rim_light_color_intensity', 1.0);
+            this._uniforms.set('rim_width', 0.0);
+            this._uniforms.set('rim_intensity', 0.0);
+            this._uniforms.set('rim_directional_power', 1.0);
+            this._uniforms.set('rim_power', 1.0);
+            this._uniforms.set('rim_light_color_intensity', 0.0);
             this._uniforms.set('sheen_intensity', 0.0);
             this._uniforms.set('light_angle_deg', 90.0);
             this._uniforms.set('shadow_radius', 70.0);

@@ -20,23 +20,30 @@ import { computeBounds, computeShadowActorOffset, computeWindowContentsOffset, g
  */
 function withActorLock(actor, fn) {
     const prev = actor.rwcLock;
-    const next = prev ? prev.then(fn, fn) : fn();
-    actor.rwcLock = next;
-    return next;
+    const next = prev ? prev.then(() => fn(), () => fn()) : Promise.resolve().then(() => fn());
+    actor.rwcLock = next.catch(err => {
+        console.error(`[RWC ERROR in withActorLock for ${actor?.metaWindow?.wmClass}]:`, err);
+    });
+    return actor.rwcLock;
 }
 export function onAddEffect(actor) {
     return withActorLock(actor, async () => {
-        logDebug(`Adding effect to ${actor?.metaWindow.wmClass}`);
-        const win = actor.metaWindow;
-        // Skip windows that already have the effect to prevent a memory leak
-        const shouldHaveEffect = await shouldEnableEffect(win);
-        const effect = getRoundedCornersEffect(actor);
-        const hasEffect = effect && actor.rwcCustomData;
-        if (!shouldHaveEffect || hasEffect) {
-            logDebug(`Skipping ${win.wmClass}`);
-            return;
+        try {
+            logDebug(`Adding effect to ${actor?.metaWindow.wmClass}`);
+            const win = actor.metaWindow;
+            // Skip windows that already have the effect to prevent a memory leak
+            const shouldHaveEffect = await shouldEnableEffect(win);
+            const effect = getRoundedCornersEffect(actor);
+            const hasEffect = effect && actor.rwcCustomData;
+            logDebug(`[onAddEffect] ${win?.wmClass}: shouldHaveEffect=${shouldHaveEffect}, hasEffect=${Boolean(hasEffect)}, target=${unwrapActor(actor)?.constructor?.name}`);
+            if (!shouldHaveEffect || hasEffect) {
+                logDebug(`Skipping ${win.wmClass}`);
+                return;
+            }
+            createEffect(actor);
+        } catch (err) {
+            console.error(`[RWC CRITICAL ERROR onAddEffect ${actor?.metaWindow?.wmClass}]:`, err);
         }
-        createEffect(actor);
     });
 }
 /**
@@ -45,29 +52,38 @@ export function onAddEffect(actor) {
  * @param actor - The window actor to create the effect on.
  */
 function createEffect(actor) {
-    unwrapActor(actor)?.add_effect_with_name(ROUNDED_CORNERS_EFFECT, new RoundedCornersEffect());
-    const shadow = createShadow(actor);
-    // Bind properties of the window to the shadow actor.
-    const propertyBindings = [];
-    for (const prop of [
-        'pivot-point',
-        'translation-x',
-        'translation-y',
-        'scale-x',
-        'scale-y',
-        'visible',
-    ]) {
-        const binding = actor.bind_property(prop, shadow, prop, GObject.BindingFlags.SYNC_CREATE);
-        propertyBindings.push(binding);
+    try {
+        const target = unwrapActor(actor);
+        logDebug(`[createEffect] ${actor?.metaWindow?.wmClass}: target=${target?.constructor?.name}, adding effect...`);
+        const effect = new RoundedCornersEffect();
+        target?.add_effect_with_name(ROUNDED_CORNERS_EFFECT, effect);
+        logDebug(`[createEffect] ${actor?.metaWindow?.wmClass}: effect added! Target effects now: ${target?.get_effects?.()?.map(e => e.constructor?.name).join(',')}`);
+        const shadow = createShadow(actor);
+        // Bind properties of the window to the shadow actor.
+        const propertyBindings = [];
+        for (const prop of [
+            'pivot-point',
+            'translation-x',
+            'translation-y',
+            'scale-x',
+            'scale-y',
+            'visible',
+        ]) {
+            const binding = actor.bind_property(prop, shadow, prop, GObject.BindingFlags.SYNC_CREATE);
+            propertyBindings.push(binding);
+        }
+        // Store shadow, app type, visible binding, so that we can access them later
+        actor.rwcCustomData = {
+            shadow,
+            unminimizedTimeoutId: 0,
+            propertyBindings,
+        };
+        // Make sure the effect is applied correctly.
+        updateEffect(actor);
+        logDebug(`[createEffect] ${actor?.metaWindow?.wmClass}: successfully finished!`);
+    } catch (err) {
+        console.error(`[RWC CRITICAL ERROR in createEffect for ${actor?.metaWindow?.wmClass}]:`, err);
     }
-    // Store shadow, app type, visible binding, so that we can access them later
-    actor.rwcCustomData = {
-        shadow,
-        unminimizedTimeoutId: 0,
-        propertyBindings,
-    };
-    // Make sure the effect is applied correctly.
-    updateEffect(actor);
 }
 export function onRemoveEffect(actor) {
     const name = ROUNDED_CORNERS_EFFECT;

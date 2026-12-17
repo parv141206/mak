@@ -14,6 +14,9 @@ import { PanelMenuManager } from './panelMenuManager.js';
 import { QuickSettingsManager } from './quickSettingsManager.js';
 import { NotificationManager } from './notificationManager.js';
 import { OsdManager } from './osdManager.js';
+import { DesktopMenuManager } from './desktopMenuManager.js';
+import { AltTabManager } from './altTabManager.js';
+import { ModalDialogManager } from './modalDialogManager.js';
 import { UIManager } from './uiManager.js';
 import { Logger } from './logger.js';
 import { installGlassDiagnostics, removeGlassDiagnostics } from './diagnostics/glass.js';
@@ -32,6 +35,9 @@ export class LiquidGlassController {
         this._quickSettingsManager = null;
         this._notificationManager = null;
         this._osdManager = null;
+        this._desktopMenuManager = null;
+        this._altTabManager = null;
+        this._modalDialogManager = null;
         this._dashDocks = [];
         this._dashSearchId = 0;
         this._uiChildAddedId = 0;
@@ -131,6 +137,27 @@ export class LiquidGlassController {
             console.error('[Mak LiquidGlass] OsdManager error:', err);
         }
 
+        try {
+            this._desktopMenuManager = new DesktopMenuManager(path, this._liquidSettings, this._logger);
+            this._desktopMenuManager.setup();
+        } catch (err) {
+            console.error('[Mak LiquidGlass] DesktopMenuManager error:', err);
+        }
+
+        try {
+            this._altTabManager = new AltTabManager(path, this._liquidSettings, this._logger, this._makSettings);
+            this._altTabManager.setup();
+        } catch (err) {
+            console.error('[Mak LiquidGlass] AltTabManager error:', err);
+        }
+
+        try {
+            this._modalDialogManager = new ModalDialogManager(path, this._liquidSettings, this._logger, this._makSettings);
+            this._modalDialogManager.setup();
+        } catch (err) {
+            console.error('[Mak LiquidGlass] ModalDialogManager error:', err);
+        }
+
         // Dock detection & hook
         this._monitorsChangedId = Main.layoutManager.connect('monitors-changed', () => this._rescanDock());
         this._uiChildAddedId = Main.layoutManager.uiGroup.connect('child-added', (_group, child) => {
@@ -204,9 +231,9 @@ export class LiquidGlassController {
             const glassLevel = getDbl('dock-glass-level', 0.60);
 
             // Optics & Dock Refraction Bending
-            const dockDisp = Math.max(2.0, edgeBending * 28.0);
-            const dockMaxZ = Math.max(10.0, glassLevel * 120.0);
-            const dockIor = 1.4 + glassLevel * 1.0;
+            const dockDisp = Math.max(22.0, edgeBending * 36.0);
+            const dockMaxZ = Math.max(16.0, glassLevel * 140.0);
+            const dockIor = 1.4 + glassLevel * 1.2;
 
             this._liquidSettings.set_double('glass-displacement-scale', dockDisp);
             this._liquidSettings.set_double('glass-chroma-strength', disp);
@@ -214,8 +241,25 @@ export class LiquidGlassController {
             this._liquidSettings.set_double('glass-ior', dockIor);
             this._liquidSettings.set_double('glass-corner-smoothing', 0.6);
 
+            // Clean borderless refraction: eliminate artificial top & bottom rim lines
+            if (this._liquidSettings.settings_schema?.has_key('glass-rim-width')) {
+                this._liquidSettings.set_double('glass-rim-width', 0.0);
+            }
+            if (this._liquidSettings.settings_schema?.has_key('glass-rim-intensity')) {
+                this._liquidSettings.set_double('glass-rim-intensity', 0.0);
+            }
+            if (this._liquidSettings.settings_schema?.has_key('glass-rim-light-color-intensity')) {
+                this._liquidSettings.set_double('glass-rim-light-color-intensity', 0.0);
+            }
+            if (this._liquidSettings.settings_schema?.has_key('glass-rim-power')) {
+                this._liquidSettings.set_double('glass-rim-power', 1.0);
+            }
+
             const gtkTheme = this._interfaceSettings ? this._interfaceSettings.get_string('gtk-theme') : '';
-            const isGlassyTheme = gtkTheme.toLowerCase().includes('glassy') || gtkTheme.toLowerCase().includes('glass');
+            const makThemeMode = getStr('theme-mode', '');
+            const isGlassyTheme = gtkTheme.toLowerCase().includes('glassy') ||
+                                  gtkTheme.toLowerCase().includes('glass') ||
+                                  makThemeMode.toLowerCase().endsWith('-glassy');
 
             // Windows: Enable liquid glass refraction only when a glassy theme is selected and blur-applications is true.
             const appBlur = getBool('blur-applications', true);
@@ -275,21 +319,17 @@ export class LiquidGlassController {
             this._liquidSettings.set_string('dock-tint-color', dockTintColor);
             this._liquidSettings.set_double('dock-tint-strength', Math.max(0.0, Math.min(1.0, dockTintStrength)));
 
-            // Top Bar
-            const topbarBlur = this._makSettings.get_boolean('topbar-blur');
-            const blurPanel = this._makSettings.get_boolean('blur-panel');
-            const topbarOpaque = this._makSettings.get_boolean('topbar-opaque');
-            const topbarTransparent = getBool('topbar-transparent', false);
-            const topbarStyleMode = getStr('topbar-style-mode', '');
-            const isTopTransparent = topbarTransparent || topbarStyleMode === 'transparent';
-            const topbarPill = this._makSettings.get_boolean('topbar-pill-style');
-            const topbarBlurRad = this._makSettings.get_int('topbar-blur-radius');
-            const topbarTrans = this._makSettings.get_double('topbar-transparency');
-            const blurBright = this._makSettings.get_double('blur-brightness');
+            // Top Bar: Liquid Glass active in ALL themes unless explicitly turned opaque or disabled
+            const topbarBlur = getBool('topbar-blur', true);
+            const topbarOpaque = getBool('topbar-opaque', false);
+            const topbarPill = getBool('topbar-pill-style', false);
+            const topbarBlurRad = getInt('topbar-blur-radius', 24);
+            const topbarTrans = getDbl('topbar-transparency', 0.35);
+            const blurBright = getDbl('blur-brightness', 1.0);
             const topbarTintColor = getStr('topbar-tint-color', '#ffffff');
             const topbarTintStrength = getDbl('topbar-tint-strength', 0.08);
 
-            if (!topbarBlur || !blurPanel || topbarOpaque || isTopTransparent) {
+            if (!topbarBlur || topbarOpaque) {
                 this._liquidSettings.set_string('top-bar-style', 'off');
             } else {
                 this._liquidSettings.set_string('top-bar-style', 'pill');
@@ -364,9 +404,9 @@ export class LiquidGlassController {
             this._liquidSettings.set_int('desktop-menu-blur-radius', desktopMenuBlur ? Math.max(1, desktopMenuBlurRad) : 0);
             this._liquidSettings.set_string('desktop-menu-tint-color', desktopMenuTintColor);
             this._liquidSettings.set_double('desktop-menu-tint-strength', Math.max(0.0, Math.min(1.0, desktopMenuTintStrength)));
-            this._liquidSettings.set_double('desktop-menu-content-opacity', 0.88);
+            this._liquidSettings.set_double('desktop-menu-content-opacity', 0.35);
 
-            // Quick Settings: Unified background card mode (0), native toggle styling
+            // Quick Settings: Individual floating liquid glass pills mode (1) in all cases
             const ccBlur = getBool('control-center-blur', true);
             const ccBlurRad = getInt('control-center-blur-radius', 18);
             const ccGlassLevel = getDbl('control-center-glass-level', 0.60);
@@ -376,7 +416,7 @@ export class LiquidGlassController {
 
             this._liquidSettings.set_boolean('enable-quick-settings-glass', ccBlur);
             this._liquidSettings.set_boolean('enable-quick-settings-animation', false);
-            this._liquidSettings.set_int('quick-settings-apply-to', 0);
+            this._liquidSettings.set_int('quick-settings-apply-to', 1);
             this._liquidSettings.set_double('quick-settings-corner-radius', ccCornerRad > 0 ? ccCornerRad : 20.0);
             this._liquidSettings.set_int('quick-settings-blur-radius', ccBlur ? Math.max(1, ccBlurRad) : 0);
             this._liquidSettings.set_string('quick-settings-tint-color', ccTintColor);
@@ -385,20 +425,32 @@ export class LiquidGlassController {
             this._liquidSettings.set_boolean('quick-settings-enable-adaptive-text-color', false);
 
             // Notifications
-            this._liquidSettings.set_boolean('enable-notification-glass', true);
+            const notifBlur = getBool('notification-blur', true);
+            const notifBlurRad = getInt('notification-blur-radius', 16);
+            const notifRad = getInt('notification-radius', 18);
+            const notifTintColor = getStr('notification-tint-color', '#ffffff');
+            const notifTintStrength = getDbl('notification-tint-strength', 0.08);
+
+            this._liquidSettings.set_boolean('enable-notification-glass', notifBlur);
             this._liquidSettings.set_int('notification-glass-expand', 0);
-            this._liquidSettings.set_double('notification-corner-radius', 16.0);
-            this._liquidSettings.set_int('notification-blur-radius', 16);
-            this._liquidSettings.set_string('notification-tint-color', '#ffffff');
-            this._liquidSettings.set_double('notification-tint-strength', 0.08);
+            this._liquidSettings.set_double('notification-corner-radius', notifRad > 0 ? notifRad : 18.0);
+            this._liquidSettings.set_int('notification-blur-radius', notifBlur ? Math.max(1, notifBlurRad) : 0);
+            this._liquidSettings.set_string('notification-tint-color', notifTintColor);
+            this._liquidSettings.set_double('notification-tint-strength', Math.max(0.0, Math.min(1.0, notifTintStrength)));
             this._liquidSettings.set_boolean('notification-enable-adaptive-text-color', false);
 
             // OSDs
-            this._liquidSettings.set_boolean('enable-osd-glass', true);
-            this._liquidSettings.set_double('osd-corner-radius', 16.0);
-            this._liquidSettings.set_int('osd-blur-radius', 16);
-            this._liquidSettings.set_string('osd-tint-color', '#ffffff');
-            this._liquidSettings.set_double('osd-tint-strength', 0.08);
+            const osdBlur = getBool('osd-blur', true);
+            const osdBlurRad = getInt('osd-blur-radius', 18);
+            const osdRad = getInt('osd-radius', 24);
+            const osdTintColor = getStr('osd-tint-color', '#ffffff');
+            const osdTintStrength = getDbl('osd-tint-strength', 0.08);
+
+            this._liquidSettings.set_boolean('enable-osd-glass', osdBlur);
+            this._liquidSettings.set_double('osd-corner-radius', osdRad > 0 ? osdRad : 24.0);
+            this._liquidSettings.set_int('osd-blur-radius', osdBlur ? Math.max(1, osdBlurRad) : 0);
+            this._liquidSettings.set_string('osd-tint-color', osdTintColor);
+            this._liquidSettings.set_double('osd-tint-strength', Math.max(0.0, Math.min(1.0, osdTintStrength)));
         } catch (e) {
             console.warn('[Mak LiquidGlass] Error syncing preferences:', e.message);
         }
@@ -455,7 +507,27 @@ export class LiquidGlassController {
             'app-tint-strength',
             'app-glass-level',
             'app-chroma-strength',
-            'app-edge-reflection'
+            'app-edge-reflection',
+            'notification-blur',
+            'notification-blur-radius',
+            'notification-radius',
+            'notification-tint-color',
+            'notification-tint-strength',
+            'osd-blur',
+            'osd-blur-radius',
+            'osd-radius',
+            'osd-tint-color',
+            'osd-tint-strength',
+            'alttab-liquid-glass',
+            'alttab-blur-radius',
+            'alttab-corner-radius',
+            'alttab-tint-color',
+            'alttab-tint-strength',
+            'spotlight-liquid-glass',
+            'spotlight-blur-radius',
+            'spotlight-refraction-strength',
+            'spotlight-chromatic-dispersion',
+            'theme-mode'
         ]) {
             const id = this._makSettings.connect(`changed::${key}`, sync);
             this._makSettingsIds.push(id);
@@ -624,6 +696,15 @@ export class LiquidGlassController {
 
         try { this._osdManager?.cleanup(); } catch (e) {}
         this._osdManager = null;
+
+        try { this._desktopMenuManager?.cleanup(); } catch (e) {}
+        this._desktopMenuManager = null;
+
+        try { this._altTabManager?.cleanup(); } catch (e) {}
+        this._altTabManager = null;
+
+        try { this._modalDialogManager?.disable(); } catch (e) {}
+        this._modalDialogManager = null;
 
         removeGlassDiagnostics();
         setUtilsLogger(null);

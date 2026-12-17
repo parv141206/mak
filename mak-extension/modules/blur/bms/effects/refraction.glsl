@@ -371,7 +371,7 @@ void main() {
         refractionBand = rimRadius;
         edgeBand = clamp(1.0 - (distFromSide / rimRadius), 0.0, 1.0);
     } else {
-        float rimRadius = max(1.0, bezel * 0.35 * max(1.0, rim_width));
+        float rimRadius = max(16.0, min(bezel * 0.85, shortestSide * 0.45));
         refractionBand = rimRadius;
         edgeBand = clamp(1.0 - (distFromSide / rimRadius), 0.0, 1.0);
     }
@@ -390,7 +390,9 @@ void main() {
         ? displacementAtRatio(bezelRatio, glassThickness, refractionBand, eta)
         : 0.0;
     float dispStrength = useCircularSurface ? edgeOpacity : edgeBand;
-    vec2 dispPx = -dir * normDisp * refractionBand * strength * dispStrength;
+    // Calibrate displacement magnitude to match physical dock liquid glass optics
+    float displacementScale = max(refractionBand * strength * 2.6, 32.0 * strength);
+    vec2 dispPx = -dir * normDisp * displacementScale * dispStrength;
 
     float dispersion = clamp(rgb_fringing * DISPERSION_SCALE, 0.0, 20.0);
     vec4 bgColor = sampleDispersed(actorUV, dispPx, dispersion);
@@ -406,6 +408,10 @@ void main() {
         * clamp(gloss, 0.0, 1.0);
     outRGB = 1.0 - (1.0 - outRGB) * (1.0 - glare);
     outRGB *= 1.0 - smoothstep(0.25, 1.0, localUV.y) * shadow * 0.20;
+
+    // Seamless edge blending without extra border lines
+    float rimBorder = (1.0 - smoothstep(0.0, 0.6, distFromSide)) * edgeOpacity;
+    outRGB = mix(outRGB, vec3(1.0, 1.0, 1.0), rimBorder * 0.0);
 
     float finalOpacity = edgeOpacity * opacity_factor;
     cogl_color_out = vec4(clamp(outRGB, 0.0, 1.0) * finalOpacity, finalOpacity);

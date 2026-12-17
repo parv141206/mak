@@ -5,8 +5,8 @@ import { ShaderPipelines, configureSamplerLayer, SHAPE_LAYER } from './pipelines
 import { GlassGeometry } from './geometry.js';
 import { UniformState } from './uniforms.js';
 import { RenderPasses } from './passes.js';
-// Must match glass.frag's `#define MAX_GLASS_REGIONS 16`.
-export const MAX_GLASS_REGIONS = 16;
+// Must match glass.frag's `#define MAX_GLASS_REGIONS 24`.
+export const MAX_GLASS_REGIONS = 24;
 
 /**
  * What every glass draws with, whatever supplies its backdrop: the shader

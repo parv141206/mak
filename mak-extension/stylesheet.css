@@ -18,7 +18,7 @@
 #panel.mak-panel,
 .mak-panel {
     height: 28px !important;
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Cantarell", sans-serif !important;
+    font-family: "SF Pro Text", "Inter", "Cantarell", sans-serif !important;
     font-size: 13px !important;
     font-weight: 500 !important;
     background-color: rgba(22, 22, 28, 0.32) !important;
@@ -140,6 +140,37 @@
     border: none !important;
     box-shadow: none !important;
     transition-duration: 100ms !important;
+}
+
+/* ── Mak System Stats Relocated to Left ───────────────────────────────── */
+#panelLeft .system-monitor-stat-sections,
+.mak-system-stats-left .system-monitor-stat-sections {
+    spacing: 10px !important;
+    margin-left: 10px !important;
+    margin-right: 4px !important;
+    padding: 0 4px !important;
+}
+
+#panelLeft .system-monitor-stat-section,
+.mak-system-stats-left .system-monitor-stat-section {
+    spacing: 4px !important;
+}
+
+#panelLeft .system-monitor-stat-section-label,
+.mak-system-stats-left .system-monitor-stat-section-label {
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    color: rgba(255, 255, 255, 0.9) !important;
+}
+
+#panelLeft .system-monitor-stat-section-icon,
+.mak-system-stats-left .system-monitor-stat-section-icon {
+    icon-size: 13px !important;
+}
+
+#panel.mak-panel.light-mode #panelLeft .system-monitor-stat-section-label,
+#panel.mak-panel.light-mode .mak-system-stats-left .system-monitor-stat-section-label {
+    color: rgba(0, 0, 0, 0.85) !important;
 }
 
 #panel.mak-panel .panel-button:hover,
@@ -1109,9 +1140,9 @@
 }
 
 .dark-mode .spotlight-material {
-    background-color: rgba(23, 23, 23, 0.72);
-    border-color: rgba(255, 255, 255, 0.11);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    background-color: rgba(23, 23, 23, 0.38);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
 .dark-mode .spotlight-icon {
@@ -1694,17 +1725,122 @@
     box-shadow: none !important;
 }
 
-/* Shell boxpointer and quick settings while glass is active (outer wrappers transparent, card contents styled by appearance controller) */
+/* Shell boxpointer and quick settings while glass is active */
 .liquid-glass-transparent .popup-menu-boxpointer,
+.liquid-glass-qs-root .popup-menu-boxpointer {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
 .liquid-glass-transparent .quick-settings,
 .liquid-glass-transparent.quick-settings,
-.liquid-glass-qs-root .popup-menu-boxpointer,
 .liquid-glass-qs-root .quick-settings,
 .liquid-glass-qs-root.quick-settings {
     background-color: transparent !important;
     background-image: none !important;
     border: none !important;
     box-shadow: none !important;
+}
+
+.liquid-glass-transparent .popup-menu-content:not(:has(.quick-settings)),
+.liquid-glass-transparent.popup-menu-content:not(:has(.quick-settings)),
+.popup-menu.liquid-glass-transparent:not(:has(.quick-settings)) .popup-menu-content,
+.popup-menu-content.liquid-glass-transparent:not(:has(.quick-settings)),
+.background-menu.liquid-glass-transparent .popup-menu-content,
+.desktop-menu.liquid-glass-transparent .popup-menu-content {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35) !important;
+}
+
+/* Explicit full transparency for Command Center popup container - no solid box or rim */
+.popup-menu-boxpointer:has(.quick-settings),
+.popup-menu-content:has(.quick-settings),
+.popup-menu:has(.quick-settings),
+.liquid-glass-qs-root,
+.liquid-glass-qs-root .popup-menu-content,
+.liquid-glass-qs-root .popup-menu-boxpointer {
+    border: none !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+}
+
+.switcher-popup.liquid-glass-transparent {
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.liquid-glass-transparent .switcher-list,
+.liquid-glass-transparent.switcher-list,
+.switcher-popup.liquid-glass-transparent .switcher-list,
+.switcher-list.liquid-glass-transparent {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35) !important;
+    border-radius: 24px !important;
+}
+
+.liquid-glass-transparent.switcher-list .item-box:selected,
+.liquid-glass-transparent .switcher-list .item-box:selected,
+.switcher-popup.liquid-glass-transparent .switcher-list .item-box:selected {
+    background-color: rgba(255, 255, 255, 0.16) !important;
+    border: 1px solid rgba(255, 255, 255, 0.35) !important;
+    border-radius: 16px !important;
+    color: #ffffff !important;
+}
+
+.liquid-glass-transparent .spotlight-material,
+.liquid-glass-transparent.spotlight-material,
+.spotlight-material.liquid-glass-transparent,
+.spotlight-container.liquid-glass-transparent .spotlight-material {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35) !important;
+    border-radius: 28px !important;
+}
+
+/* Volume & Brightness OSD liquid glass matching command panel and topbar */
+.osd-window,
+.osd-window.liquid-glass-transparent {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: 1px solid rgba(255, 255, 255, 0.18) !important;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.40) !important;
+    border-radius: 24px !important;
+    padding: 12px 20px !important;
+}
+
+.osd-window .level {
+    height: 6px !important;
+    border-radius: 9999px !important;
+    background-color: rgba(255, 255, 255, 0.22) !important;
+    color: #ffffff !important;
+}
+
+.osd-window .level-bar {
+    border-radius: 9999px !important;
+    background-color: -st-accent-color !important;
+}
+
+.osd-window StIcon {
+    icon-size: 32px !important;
+    margin-right: 12px !important;
+}
+
+.osd-window StLabel {
+    margin-bottom: 6px !important;
+    text-align: center !important;
+    font-weight: 600 !important;
 }
 
 .quick-settings .quick-toggle:checked,
@@ -2636,34 +2772,85 @@
     spacing: 0;
 }
 
-/* ── Mak Dynamic Island ──────────────────────────────────────────────── */
+/* ── Mak Dynamic Island & MacBook Camera Notch ────────────────────────── */
 .mak-island-container {
+    background: transparent;
     padding: 0;
+    margin: 0;
 }
 
 .mak-island-pill {
-    background-color: #000000;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 0 0 18px 18px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
-    padding: 0 10px;
-    transition-duration: 220ms;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0;
+    margin: 0;
+}
+
+.mak-island-container.expanded .mak-island-pill {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0;
+    margin: 0;
+}
+
+/* Liquid Glass Dynamic Island & Notch Mode */
+.mak-island-pill.liquid-glass-mode {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.mak-island-container.expanded .mak-island-pill.liquid-glass-mode {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 
 .mak-island-compact-box {
-    spacing: 8px;
-    height: 32px;
+    spacing: 0;
+    height: 27px;
+    padding: 0 12px;
 }
 
-.mak-island-mini-icon {
-    icon-size: 14px;
-    color: #f59e0b;
-}
-
-.mak-island-compact-title {
+.mak-notch-date-label {
     font-size: 11px;
     font-weight: 600;
-    color: rgba(255, 255, 255, 0.9);
+    color: rgba(255, 255, 255, 0.92);
+    letter-spacing: -0.2px;
+    text-align: center;
+}
+
+.mak-notch-collapsed-media {
+    spacing: 6px;
+    height: 27px;
+}
+
+.mak-notch-track-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.95);
+    letter-spacing: -0.2px;
+    max-width: 140px;
+}
+
+.mak-notch-camera-lens {
+    width: 9px;
+    height: 9px;
+    border-radius: 9999px;
+    background-color: #0d0e12;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    margin: 0 6px;
+}
+
+.mak-notch-camera-glare {
+    width: 3px;
+    height: 3px;
+    border-radius: 9999px;
+    background-color: rgba(255, 255, 255, 0.4);
+    margin-top: 1px;
+    margin-left: 1px;
 }
 
 .mak-island-wave-box {
@@ -2673,19 +2860,24 @@
 .mak-island-wave-bar {
     width: 2.5px;
     height: 6px;
-    background-color: #22c55e;
+    background-color: #3584e4;
+    background-color: -st-accent-color;
     border-radius: 9999px;
     transition-duration: 100ms;
 }
 
-.mak-island-wave-bar.bar-0 { background-color: #22c55e; }
-.mak-island-wave-bar.bar-1 { background-color: #3b82f6; }
-.mak-island-wave-bar.bar-2 { background-color: #f59e0b; }
-.mak-island-wave-bar.bar-3 { background-color: #ec4899; }
+.mak-island-wave-bar.bar-0,
+.mak-island-wave-bar.bar-1,
+.mak-island-wave-bar.bar-2,
+.mak-island-wave-bar.bar-3 {
+    background-color: #3584e4;
+    background-color: -st-accent-color;
+}
 
 .mak-island-hud-box {
     spacing: 8px;
-    height: 34px;
+    height: 28px;
+    padding: 0 12px;
 }
 
 .mak-island-hud-icon {
@@ -2714,49 +2906,124 @@
     text-align: right;
 }
 
+/* Expanded Card Views */
 .mak-island-expanded-box {
-    padding: 12px 6px;
-    spacing: 8px;
+    padding: 6px 18px 10px 18px;
+    spacing: 6px;
+    background: transparent;
 }
 
-.mak-island-expanded-top {
-    spacing: 12px;
+.mak-notch-header-row {
+    height: 22px;
+    margin-bottom: 2px;
 }
 
-.mak-island-cover-art {
-    icon-size: 44px;
-    border-radius: 8px;
+.mak-notch-tabs-box {
+    spacing: 4px;
+}
+
+.mak-notch-tab {
+    font-size: 10px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.55);
+    background-color: transparent;
+    border-radius: 9999px;
+    padding: 1px 8px;
+    transition-duration: 120ms;
+}
+
+.mak-notch-tab:hover {
+    color: #ffffff;
     background-color: rgba(255, 255, 255, 0.08);
 }
 
-.mak-island-expanded-meta {
-    spacing: 2px;
+.mak-notch-tab.active {
+    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.mak-notch-action-btn {
+    border-radius: 9999px;
+    padding: 3px 6px;
+    background-color: transparent;
+    transition-duration: 120ms;
+}
+
+.mak-notch-action-btn:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.mak-notch-action-btn:hover .mak-notch-action-icon {
+    color: #ffffff;
+}
+
+.mak-notch-action-icon {
+    icon-size: 13px;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.mak-notch-content-row {
+    spacing: 0px;
+    padding: 2px 0 4px 0;
+}
+
+/* Column 1: Music Player (Left Half - 272px) */
+.mak-notch-col-music {
+    spacing: 12px;
+    width: 272px;
+    padding-right: 16px;
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mak-island-cover-art {
+    width: 52px;
+    height: 52px;
+    border-radius: 11px;
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.mak-island-cover-fallback {
+    icon-size: 26px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.mak-notch-music-meta {
+    spacing: 1px;
 }
 
 .mak-island-expanded-title {
     font-size: 13px;
     font-weight: 700;
     color: #ffffff;
+    letter-spacing: -0.2px;
+}
+
+.mak-island-expanded-album {
+    font-size: 10px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.55);
 }
 
 .mak-island-expanded-artist {
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.6);
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.55);
 }
 
 .mak-island-controls-box {
-    spacing: 4px;
+    spacing: 6px;
+    margin-top: 4px;
 }
 
 .mak-island-ctrl-btn {
     border-radius: 9999px;
-    padding: 6px;
+    padding: 5px;
     background-color: rgba(255, 255, 255, 0.08);
     transition-duration: 120ms;
 }
 
 .mak-island-ctrl-btn:hover {
-    background-color: rgba(255, 255, 255, 0.2);
+    background-color: rgba(255, 255, 255, 0.22);
 }
 
 .mak-island-ctrl-btn.play-pause {
@@ -2767,13 +3034,340 @@
     background-color: rgba(255, 255, 255, 0.85);
 }
 
+.mak-island-ctrl-btn.play-pause .mak-island-ctrl-icon {
+    color: #000000;
+}
+
 .mak-island-ctrl-icon {
-    icon-size: 14px;
+    icon-size: 13px;
     color: #ffffff;
 }
 
-.mak-island-ctrl-icon.play {
-    color: #000000;
+/* Column 2: Calendar & Schedule Strip (Right Half - 272px) */
+.mak-notch-col-calendar {
+    spacing: 6px;
+    width: 272px;
+    padding-left: 16px;
+}
+
+.mak-notch-cal-top-row {
+    spacing: 8px;
+}
+
+.mak-notch-cal-month-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #ffffff;
+    min-width: 28px;
+}
+
+.mak-notch-cal-strip-box {
+    spacing: 4px;
+}
+
+.mak-notch-cal-day-cell {
+    spacing: 2px;
+    padding: 3px 5px;
+    border-radius: 7px;
+    min-width: 24px;
+}
+
+.mak-notch-cal-day-cell.today {
+    background-color: #007aff;
+    background-color: -st-accent-color;
+}
+
+.mak-notch-cal-day-letter {
+    font-size: 9px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.mak-notch-cal-day-cell.today .mak-notch-cal-day-letter {
+    color: #ffffff;
+}
+
+.mak-notch-cal-day-num {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.mak-notch-cal-day-cell.today .mak-notch-cal-day-num {
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.mak-notch-schedule-label {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.55);
+    margin-top: 5px;
+    padding-left: 2px;
+}
+
+
+
+/* ── Mak Notch Tray / File Stash Shelf ──────────────────────────────── */
+.mak-notch-tray-row {
+    spacing: 12px;
+    padding: 6px 14px;
+}
+
+.mak-notch-shelf-empty-box {
+    spacing: 14px;
+    padding: 10px 18px;
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px dashed rgba(255, 255, 255, 0.18);
+    border-radius: 14px;
+}
+
+.mak-notch-shelf-empty-icon {
+    icon-size: 26px;
+    color: #3b82f6;
+}
+
+.mak-notch-shelf-empty-text-col {
+    spacing: 2px;
+}
+
+.mak-notch-shelf-empty-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.mak-notch-shelf-empty-sub {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.mak-notch-shelf-scroll {
+    max-height: 80px;
+}
+
+.mak-notch-shelf-files-row {
+    spacing: 8px;
+    padding: 2px 0;
+}
+
+.mak-notch-file-chip {
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 6px 10px;
+    spacing: 8px;
+    min-width: 140px;
+    max-width: 180px;
+}
+
+.mak-notch-file-chip:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.mak-notch-file-icon {
+    icon-size: 24px;
+    color: #3b82f6;
+}
+
+.mak-notch-file-meta {
+    spacing: 1px;
+}
+
+.mak-notch-file-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.mak-notch-file-size {
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.mak-notch-file-copy-btn {
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.08);
+    margin-right: 4px;
+    transition-duration: 100ms;
+}
+
+.mak-notch-file-copy-btn:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.mak-notch-file-copy-icon {
+    icon-size: 11px;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.mak-notch-file-remove-btn {
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.mak-notch-file-remove-btn:hover {
+    background-color: rgba(239, 68, 68, 0.5);
+}
+
+.mak-notch-file-remove-icon {
+    icon-size: 12px;
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.mak-notch-shelf-side-toolbar {
+    spacing: 6px;
+    width: 76px;
+    padding-left: 6px;
+}
+
+.mak-notch-shelf-count-badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.mak-notch-shelf-clear-btn {
+    padding: 4px 10px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.08);
+    font-size: 11px;
+    font-weight: 600;
+    color: #ffffff;
+}
+
+.mak-notch-shelf-clear-btn:hover {
+    background-color: rgba(239, 68, 68, 0.35);
+    color: #ff6b6b;
+}
+
+.mak-notch-shelf-paste-btn {
+    background-color: #007aff;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 9999px;
+    padding: 6px 14px;
+    transition-duration: 120ms;
+}
+
+.mak-notch-shelf-paste-btn:hover {
+    background-color: #0066d6;
+}
+
+.mak-notch-shelf-paste-small-btn {
+    padding: 4px 10px;
+    border-radius: 10px;
+    background-color: rgba(0, 122, 255, 0.25);
+    border: 1px solid rgba(0, 122, 255, 0.4);
+    font-size: 11px;
+    font-weight: 600;
+    color: #38bdf8;
+    transition-duration: 120ms;
+}
+
+.mak-notch-shelf-paste-small-btn:hover {
+    background-color: rgba(0, 122, 255, 0.45);
+    color: #ffffff;
+}
+
+/* ── Mak Notch Notification Banner Card ──────────────────────────────── */
+.mak-island-notification-box {
+    padding: 16px 24px;
+    spacing: 16px;
+    background: transparent;
+}
+
+.mak-notch-notif-icon-box {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    transition-duration: 100ms;
+}
+
+.mak-notch-notif-icon-box:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.mak-notch-notif-icon {
+    icon-size: 28px;
+    color: #ffffff;
+}
+
+.mak-notch-notif-text-col {
+    spacing: 3px;
+}
+
+.mak-notch-notif-header-row {
+    spacing: 6px;
+    margin-bottom: 2px;
+}
+
+.mak-notch-notif-app-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.6);
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+}
+
+.mak-notch-notif-dot-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.35);
+}
+
+.mak-notch-notif-time-label {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.mak-notch-notif-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -0.2px;
+}
+
+.mak-notch-notif-body {
+    font-size: 12px;
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.75);
+    line-height: 1.35;
+}
+
+.mak-notch-notif-action-col {
+    spacing: 8px;
+    min-width: 80px;
+}
+
+.mak-notch-notif-btn {
+    padding: 6px 16px;
+    border-radius: 9999px;
+    background-color: rgba(255, 255, 255, 0.12);
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.9);
+    transition-duration: 120ms;
+}
+
+.mak-notch-notif-btn:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+.mak-notch-notif-btn.primary {
+    background-color: #007aff;
+    color: #ffffff;
+}
+
+.mak-notch-notif-btn.primary:hover {
+    background-color: #0066d6;
 }
 
 /* ── Mak macOS Battery Widget ────────────────────────────────────────── */
@@ -2791,6 +3385,104 @@
     font-weight: 500;
     color: #ffffff;
     y-align: center;
+}
+
+/* ── Mak Notch Live Screen Recording Capsule ─────────────────────────── */
+.mak-notch-collapsed-recording {
+    spacing: 7px;
+    padding: 0 4px;
+}
+
+.mak-notch-rec-halo {
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+    background-color: rgba(255, 59, 48, 0.25);
+    transition-duration: 200ms;
+}
+
+.mak-notch-rec-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: #ff3b30;
+    box-shadow: 0 0 5px #ff3b30;
+}
+
+.mak-notch-rec-timer {
+    font-size: 11px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: 0.5px;
+}
+
+.mak-notch-rec-stop-btn {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    background-color: rgba(255, 59, 48, 0.2);
+    border: 1px solid rgba(255, 59, 48, 0.35);
+    transition-duration: 100ms;
+}
+
+.mak-notch-rec-stop-btn:hover {
+    background-color: rgba(255, 59, 48, 0.6);
+    border-color: #ff3b30;
+}
+
+.mak-notch-rec-stop-square {
+    width: 6px;
+    height: 6px;
+    border-radius: 1px;
+    background-color: #ffffff;
+}
+
+/* ── Mak Notch Camera & Microphone Privacy LED Dots ─────────────────── */
+.mak-notch-camera-cluster {
+    spacing: 5px;
+}
+
+.mak-notch-camera-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 2px;
+    background-color: #30d158;
+    box-shadow: 0 0 5px #30d158;
+}
+
+.mak-notch-mic-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 2px;
+    background-color: #ff9f0a;
+    box-shadow: 0 0 5px #ff9f0a;
+}
+
+/* ── Mak Notch Header Quick Action Utilities ─────────────────────────── */
+.mak-notch-quick-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.08);
+    transition-duration: 100ms;
+    margin-left: 4px;
+}
+
+.mak-notch-quick-btn:hover {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.mak-notch-quick-btn.recording {
+    background-color: rgba(255, 59, 48, 0.35);
+}
+
+.mak-notch-quick-btn.recording:hover {
+    background-color: rgba(255, 59, 48, 0.65);
+}
+
+.mak-notch-quick-icon {
+    icon-size: 13px;
+    color: rgba(255, 255, 255, 0.85);
 }
 
 

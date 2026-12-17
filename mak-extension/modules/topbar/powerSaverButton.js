@@ -14,6 +14,42 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 const _uid = Math.floor(Math.random() * 10000000);
+const BACKUP_PATH = `${GLib.get_user_config_dir()}/mak/power_saver_backup.json`;
+
+function readBackupState() {
+    try {
+        if (GLib.file_test(BACKUP_PATH, GLib.FileTest.EXISTS)) {
+            const [, contents] = GLib.file_get_contents(BACKUP_PATH);
+            if (contents) {
+                return JSON.parse(new TextDecoder().decode(contents));
+            }
+        }
+    } catch (e) {
+        console.warn('[Mak PowerSaver] Could not read backup state:', e.message);
+    }
+    return null;
+}
+
+function writeBackupState(state) {
+    try {
+        const dir = `${GLib.get_user_config_dir()}/mak`;
+        GLib.mkdir_with_parents(dir, 0o755);
+        GLib.file_set_contents(BACKUP_PATH, JSON.stringify(state, null, 2));
+    } catch (e) {
+        console.warn('[Mak PowerSaver] Could not write backup state:', e.message);
+    }
+}
+
+function clearBackupState() {
+    try {
+        if (GLib.file_test(BACKUP_PATH, GLib.FileTest.EXISTS)) {
+            const file = Gio.File.new_for_path(BACKUP_PATH);
+            file.delete(null);
+        }
+    } catch (e) {
+        console.warn('[Mak PowerSaver] Could not delete backup state:', e.message);
+    }
+}
 
 export const PowerSaverButton = GObject.registerClass(
     { GTypeName: `MakPowerSaverButton_${_uid}` },
@@ -90,9 +126,58 @@ export const PowerSaverButton = GObject.registerClass(
                 }
             });
 
-            // Restore active state from settings
-            if (this._settings && this._settings.get_boolean('power-saver-active')) {
-                this.activate(false);
+            // Listen to settings toggle for external/Mak-app changes
+            if (this._settings) {
+                this._powerActiveChangedId = this._settings.connect('changed::power-saver-active', () => {
+                    const active = this._settings.get_boolean('power-saver-active');
+                    if (active && !this._isActive) {
+                        this.activate(false);
+                    } else if (!active) {
+                        this.deactivate(false);
+                    }
+                });
+            }
+
+            // Sync initial state from settings
+            const isInitiallyActive = Boolean(this._settings && this._settings.get_boolean('power-saver-active'));
+            if (isInitiallyActive) {
+                this._savedState = readBackupState();
+                this._updateUIState(true);
+            } else {
+                this._updateUIState(false);
+                if (readBackupState()) {
+                    this.deactivate(false);
+                }
+            }
+        }
+
+        _updateUIState(active) {
+            this._isActive = active;
+            if (this._icon) {
+                if (active) this._icon.add_style_class_name('active');
+                else this._icon.remove_style_class_name('active');
+            }
+            if (this._badge) {
+                this._badge.visible = active;
+            }
+            if (this._statusBadge) {
+                this._statusBadge.set_text(active ? 'ACTIVE' : 'OFF');
+                if (active) this._statusBadge.add_style_class_name('active');
+                else this._statusBadge.remove_style_class_name('active');
+            }
+            if (this._toggleBtn) {
+                if (active) this._toggleBtn.add_style_class_name('active');
+                else this._toggleBtn.remove_style_class_name('active');
+            }
+            if (this._toggleLabel) {
+                this._toggleLabel.set_text(active ? 'Turn Off Eco Mode' : 'Turn On Extreme Power Saver');
+            }
+            if (this._chkWidgets) {
+                this._chkWidgets.forEach(w => {
+                    w.set_text(active ? '✓ Active' : 'Off');
+                    if (active) w.add_style_class_name('active');
+                    else w.remove_style_class_name('active');
+                });
             }
         }
 
@@ -170,6 +255,7 @@ export const PowerSaverButton = GObject.registerClass(
             this._toggleBtn.connect('clicked', () => {
                 if (this._isActive) this.deactivate();
                 else this.activate(true);
+                this.menu.close();
             });
             container.add_child(this._toggleBtn);
 
@@ -225,14 +311,13 @@ export const PowerSaverButton = GObject.registerClass(
             });
 
             this._chkItems = [
-                { id: 'cpu', label: 'CPU Eco Power-Saver Profile', icon: '⚡' },
-                { id: 'glass', label: 'Pause Live Window Glass & Blur Shaders', icon: '🪟' },
-                { id: 'anim', label: 'Disable UI Animations (Zero Framedrops)', icon: '🎬' },
-                { id: 'kbd', label: 'Turn Off Keyboard Backlight', icon: '💡' },
-                { id: 'dim', label: 'Dim Display for Extended Reading', icon: '🔅' },
-                { id: 'sleep', label: 'Aggressive Display Sleep (3 min)', icon: '💤' },
-                { id: 'index', label: 'Pause Background Indexer (localsearch)', icon: '🔍' },
-                { id: 'bt', label: 'Disable Idle Bluetooth Radio', icon: '📶' },
+                { id: 'cpu', label: 'CPU Eco Power-Saver Profile', icon: '[CPU]' },
+                { id: 'glass', label: 'Pause Live Window Glass & Blur Shaders', icon: '[Glass]' },
+                { id: 'anim', label: 'Disable UI Animations (Zero Framedrops)', icon: '[Anim]' },
+                { id: 'kbd', label: 'Turn Off Keyboard Backlight', icon: '[Kbd]' },
+                { id: 'dim', label: 'Dim Display for Extended Reading', icon: '[Dim]' },
+                { id: 'sleep', label: 'Aggressive Display Sleep (3 min)', icon: '[Sleep]' },
+                { id: 'bt', label: 'Disable Idle Bluetooth Radio', icon: '[Radio]' },
             ];
 
             this._chkWidgets = [];
@@ -322,104 +407,99 @@ export const PowerSaverButton = GObject.registerClass(
         }
 
         activate(saveToSettings = true) {
-            this._isActive = true;
-            this._icon.add_style_class_name('active');
-            this._badge.set_visible(true);
+            this._updateUIState(true);
 
-            if (this._statusBadge) {
-                this._statusBadge.set_text('ACTIVE');
-                this._statusBadge.add_style_class_name('active');
-            }
-            if (this._toggleBtn) {
-                this._toggleBtn.add_style_class_name('active');
-            }
-            if (this._toggleLabel) {
-                this._toggleLabel.set_text('Turn Off Eco Mode');
-            }
-            if (this._chkWidgets) {
-                this._chkWidgets.forEach(w => {
-                    w.set_text('✓ Active');
-                    w.add_style_class_name('active');
-                });
-            }
+            // Read existing backup file or capture current non-eco state
+            let state = readBackupState();
+            if (!state) {
+                let currentProfile = 'balanced';
+                try {
+                    const [, stdout] = GLib.spawn_command_line_sync('powerprofilesctl get');
+                    if (stdout) {
+                        const prof = new TextDecoder().decode(stdout).trim();
+                        if (prof && prof !== 'power-saver') currentProfile = prof;
+                    }
+                } catch (e) {}
 
-            // Capture initial state before applying changes
-            this._savedState = {
-                powerProfile: 'balanced',
-                animations: this._desktopSettings.get_boolean('enable-animations'),
-                idleDelay: this._sessionSettings.get_uint('idle-delay'),
-                appGlass: true,
-                topbarStyle: 'off',
-                screenBrightness: '',
-                kbdBacklight: '',
-                bluetoothBlocked: false,
-            };
+                let currentBrightness = '';
+                try {
+                    const [, briOut] = GLib.spawn_command_line_sync('brightnessctl get');
+                    const [, maxBriOut] = GLib.spawn_command_line_sync('brightnessctl max');
+                    if (briOut && maxBriOut) {
+                        const cur = parseInt(new TextDecoder().decode(briOut).trim(), 10) || 0;
+                        const max = parseInt(new TextDecoder().decode(maxBriOut).trim(), 10) || 1;
+                        if (cur / max > 0.3) {
+                            currentBrightness = `${cur}`;
+                        } else {
+                            currentBrightness = '80%';
+                        }
+                    }
+                } catch (e) {}
 
-            // 1. Get current power profile & switch to power-saver
-            try {
-                const [, stdout] = GLib.spawn_command_line_sync('powerprofilesctl get');
-                if (stdout) {
-                    this._savedState.powerProfile = new TextDecoder().decode(stdout).trim();
-                }
-                GLib.spawn_command_line_async('powerprofilesctl set power-saver');
-            } catch (e) {
-                console.warn('[Mak PowerSaver] Could not set powerprofilesctl:', e.message);
+                let currentKbd = '';
+                try {
+                    const [, kbdOut] = GLib.spawn_command_line_sync("brightnessctl --device='dell::kbd_backlight' get");
+                    if (kbdOut) currentKbd = new TextDecoder().decode(kbdOut).trim();
+                } catch (e) {}
+
+                let currentDelay = 0;
+                try {
+                    const d = this._sessionSettings.get_uint('idle-delay');
+                    if (d !== 180) currentDelay = d;
+                } catch (e) {}
+
+                state = {
+                    powerProfile: currentProfile,
+                    animations: true,
+                    idleDelay: currentDelay,
+                    dockBlur: this._settings ? this._settings.get_boolean('dock-blur') : true,
+                    blurLiquidGlass: true,
+                    screenBrightness: currentBrightness || '80%',
+                    kbdBacklight: currentKbd,
+                    bluetoothBlocked: false,
+                };
+
+                try {
+                    const [, btOut] = GLib.spawn_command_line_sync('bluetoothctl info');
+                    const btText = btOut ? new TextDecoder().decode(btOut) : '';
+                    if (!btText.includes('Connected: yes')) {
+                        state.bluetoothBlocked = true;
+                    }
+                } catch (e) {}
+
+                writeBackupState(state);
             }
+            this._savedState = state;
+
+            // 1. Switch CPU profile to power-saver
+            try { GLib.spawn_command_line_async('powerprofilesctl set power-saver'); } catch (e) {}
 
             // 2. Pause live window glass shaders & blur
             try {
-                if (this._liquidSettings) {
-                    this._savedState.appGlass = this._liquidSettings.get_boolean('enable-application-glass');
-                    this._savedState.topbarStyle = this._liquidSettings.get_string('top-bar-style');
-                    this._liquidSettings.set_boolean('enable-application-glass', false);
-                    this._liquidSettings.set_string('top-bar-style', 'off');
+                if (this._settings) {
+                    this._settings.set_boolean('dock-blur', false);
+                    this._settings.set_boolean('blur-liquid-glass', false);
                 }
             } catch (e) {
-                console.warn('[Mak PowerSaver] Could not pause liquid glass:', e.message);
+                console.warn('[Mak PowerSaver] Could not pause glass shaders:', e.message);
             }
 
             // 3. Disable GNOME animations
-            try {
-                this._desktopSettings.set_boolean('enable-animations', false);
-            } catch (e) {}
+            try { this._desktopSettings.set_boolean('enable-animations', false); } catch (e) {}
 
             // 4. Set Aggressive Screen Sleep (3 minutes = 180 seconds)
-            try {
-                this._sessionSettings.set_uint('idle-delay', 180);
-            } catch (e) {}
+            try { this._sessionSettings.set_uint('idle-delay', 180); } catch (e) {}
 
             // 5. Turn off keyboard backlight
-            try {
-                const [, kbdOut] = GLib.spawn_command_line_sync("brightnessctl --device='dell::kbd_backlight' get");
-                if (kbdOut) {
-                    this._savedState.kbdBacklight = new TextDecoder().decode(kbdOut).trim();
-                    GLib.spawn_command_line_async("brightnessctl --device='dell::kbd_backlight' set 0");
-                }
-            } catch (e) {}
+            try { GLib.spawn_command_line_async("brightnessctl --device='dell::kbd_backlight' set 0"); } catch (e) {}
 
             // 6. Dim screen brightness for reading (25%)
-            try {
-                const [, briOut] = GLib.spawn_command_line_sync('brightnessctl get');
-                if (briOut) {
-                    this._savedState.screenBrightness = new TextDecoder().decode(briOut).trim();
-                    GLib.spawn_command_line_async('brightnessctl set 25%');
-                }
-            } catch (e) {}
+            try { GLib.spawn_command_line_async('brightnessctl set 25%'); } catch (e) {}
 
-            // 7. Pause background search indexing
-            try {
-                GLib.spawn_command_line_async('localsearch pause');
-            } catch (e) {}
-
-            // 8. Turn off Bluetooth if not connected to any device
-            try {
-                const [, btOut] = GLib.spawn_command_line_sync("bluetoothctl info");
-                const btText = btOut ? new TextDecoder().decode(btOut) : '';
-                if (!btText.includes('Connected: yes')) {
-                    GLib.spawn_command_line_async('rfkill block bluetooth');
-                    this._savedState.bluetoothBlocked = true;
-                }
-            } catch (e) {}
+            // 7. Bluetooth
+            if (state.bluetoothBlocked) {
+                try { GLib.spawn_command_line_async('rfkill block bluetooth'); } catch (e) {}
+            }
 
             if (saveToSettings && this._settings) {
                 this._settings.set_boolean('power-saver-active', true);
@@ -430,85 +510,60 @@ export const PowerSaverButton = GObject.registerClass(
         }
 
         deactivate(saveToSettings = true) {
-            this._isActive = false;
-            this._icon.remove_style_class_name('active');
-            this._badge.set_visible(false);
+            this._updateUIState(false);
 
-            if (this._statusBadge) {
-                this._statusBadge.set_text('OFF');
-                this._statusBadge.remove_style_class_name('active');
-            }
-            if (this._toggleBtn) {
-                this._toggleBtn.remove_style_class_name('active');
-            }
-            if (this._toggleLabel) {
-                this._toggleLabel.set_text('Turn On Extreme Power Saver');
-            }
-            if (this._chkWidgets) {
-                this._chkWidgets.forEach(w => {
-                    w.set_text('Off');
-                    w.remove_style_class_name('active');
-                });
-            }
+            // Read backup state or fall back to safe healthy defaults
+            const backup = readBackupState() || this._savedState || {};
 
-            // Restore all states cleanly
-            const s = this._savedState || {};
-
-            // 1. Restore power profile
+            // 1. Restore power profile (never restore power-saver)
             try {
-                const prof = s.powerProfile || 'balanced';
+                const prof = (backup.powerProfile && backup.powerProfile !== 'power-saver') ? backup.powerProfile : 'balanced';
                 GLib.spawn_command_line_async(`powerprofilesctl set ${prof}`);
             } catch (e) {}
 
-            // 2. Restore liquid glass
+            // 2. Restore liquid glass & blur (guaranteed true)
             try {
-                if (this._liquidSettings) {
-                    const prevGlass = (s.appGlass !== undefined) ? s.appGlass : true;
-                    this._liquidSettings.set_boolean('enable-application-glass', prevGlass);
-                    if (s.topbarStyle) {
-                        this._liquidSettings.set_string('top-bar-style', s.topbarStyle);
-                    }
+                if (this._settings) {
+                    const dockBlur = (backup.dockBlur !== undefined && backup.dockBlur !== false) ? backup.dockBlur : true;
+                    const blurLiquidGlass = (backup.blurLiquidGlass !== undefined && backup.blurLiquidGlass !== false) ? backup.blurLiquidGlass : true;
+                    this._settings.set_boolean('dock-blur', dockBlur);
+                    this._settings.set_boolean('blur-liquid-glass', blurLiquidGlass);
                 }
             } catch (e) {}
 
-            // 3. Restore animations
+            // 3. Restore animations (guaranteed true)
             try {
-                const prevAnim = (s.animations !== undefined) ? s.animations : true;
-                this._desktopSettings.set_boolean('enable-animations', prevAnim);
+                const anim = (backup.animations !== undefined && backup.animations !== false) ? backup.animations : true;
+                this._desktopSettings.set_boolean('enable-animations', anim);
             } catch (e) {}
 
-            // 4. Restore idle delay
+            // 4. Restore idle delay (never restore 180)
             try {
-                const prevDelay = (s.idleDelay !== undefined) ? s.idleDelay : 0;
-                this._sessionSettings.set_uint('idle-delay', prevDelay);
+                const delay = (backup.idleDelay !== undefined && backup.idleDelay !== 180) ? backup.idleDelay : 0;
+                this._sessionSettings.set_uint('idle-delay', delay);
             } catch (e) {}
 
             // 5. Restore keyboard backlight
             try {
-                if (s.kbdBacklight) {
-                    GLib.spawn_command_line_async(`brightnessctl --device='dell::kbd_backlight' set ${s.kbdBacklight}`);
+                if (backup.kbdBacklight) {
+                    GLib.spawn_command_line_async(`brightnessctl --device='dell::kbd_backlight' set ${backup.kbdBacklight}`);
                 }
             } catch (e) {}
 
-            // 6. Restore screen brightness
+            // 6. Restore screen brightness (guaranteed non-dimmed brightness)
             try {
-                if (s.screenBrightness) {
-                    GLib.spawn_command_line_async(`brightnessctl set ${s.screenBrightness}`);
-                }
+                const bri = (backup.screenBrightness && backup.screenBrightness !== '25%') ? backup.screenBrightness : '80%';
+                GLib.spawn_command_line_async(`brightnessctl set ${bri}`);
             } catch (e) {}
 
-            // 7. Resume search indexing
+            // 7. Restore Bluetooth if blocked
             try {
-                GLib.spawn_command_line_async('localsearch resume');
-            } catch (e) {}
-
-            // 8. Restore Bluetooth
-            try {
-                if (s.bluetoothBlocked) {
+                if (backup.bluetoothBlocked) {
                     GLib.spawn_command_line_async('rfkill unblock bluetooth');
                 }
             } catch (e) {}
 
+            clearBackupState();
             this._savedState = null;
 
             if (saveToSettings && this._settings) {
@@ -520,6 +575,10 @@ export const PowerSaverButton = GObject.registerClass(
         }
 
         destroy() {
+            if (this._powerActiveChangedId && this._settings) {
+                this._settings.disconnect(this._powerActiveChangedId);
+                this._powerActiveChangedId = 0;
+            }
             if (this._telemetryTimerId) {
                 GLib.source_remove(this._telemetryTimerId);
                 this._telemetryTimerId = 0;

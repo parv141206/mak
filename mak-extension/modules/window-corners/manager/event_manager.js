@@ -124,26 +124,22 @@ function applyEffectTo(actor) {
         });
         return;
     }
-    const texture = actor.get_texture();
-    if (!texture) {
-        return;
-    }
+    const texture = typeof actor.get_texture === 'function' ? actor.get_texture() : null;
     // Window resized.
     //
-    // The signal has to be connected both to the actor and the texture. Why is
-    // that? I have no idea. But without that, weird bugs can happen. For
-    // example, when using Dash to Dock, all opened windows will be invisible
-    // *unless they are pinned in the dock*. So yeah, GNOME is magic.
+    // The signal has to be connected both to the actor and the texture if available.
     connect(actor, 'notify::size', () => {
         if (actor.metaWindow) {
             handlers.onSizeChanged(actor);
         }
     });
-    connect(texture, 'size-changed', () => {
-        if (actor.metaWindow) {
-            handlers.onSizeChanged(actor);
-        }
-    });
+    if (texture) {
+        connect(texture, 'size-changed', () => {
+            if (actor.metaWindow) {
+                handlers.onSizeChanged(actor);
+            }
+        });
+    }
     // Get notified about fullscreen explicitly, since a window must not change in
     // size to go fullscreen
     connect(actor.metaWindow, 'notify::fullscreen', () => {

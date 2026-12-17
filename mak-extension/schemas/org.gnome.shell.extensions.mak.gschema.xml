@@ -769,10 +769,50 @@
       <description>Shows Quick Notes popover scratchpad button in top bar.</description>
     </key>
 
+    <key type="b" name="topbar-stats-left">
+      <default>true</default>
+      <summary>Move System Stats to Left</summary>
+      <description>Move system-monitor stats widget to the left section next to App Title.</description>
+    </key>
+
     <key type="b" name="dynamic-island-enabled">
+      <default>true</default>
+      <summary>Enable Dynamic Island / Notch</summary>
+      <description>Show macOS-inspired intelligent live camera notch and island on screen attached to top bar.</description>
+    </key>
+
+    <key type="s" name="dynamic-island-mode">
+      <default>'notch'</default>
+      <choices>
+        <choice value='notch'/>
+        <choice value='capsule'/>
+      </choices>
+      <summary>Dynamic Island Visual Style</summary>
+      <description>Visual presentation mode: authentic MacBook top bezel notch or floating pill capsule.</description>
+    </key>
+
+    <key type="b" name="dynamic-island-glass">
       <default>false</default>
-      <summary>Enable Dynamic Island</summary>
-      <description>Show macOS-inspired intelligent live capsule on flat screen with attached top bar.</description>
+      <summary>Liquid Glass Dynamic Island</summary>
+      <description>Whether to render Dynamic Island with translucent liquid glass refraction instead of solid black.</description>
+    </key>
+
+    <key type="b" name="animations-enabled">
+      <default>true</default>
+      <summary>Enable macOS Animations Suite</summary>
+      <description>Enable authentic macOS window launch zoom, close fade-shrink, cubic resize, and popup menu micro-zoom.</description>
+    </key>
+
+    <key type="b" name="magic-lamp-enabled">
+      <default>true</default>
+      <summary>Enable macOS Magic Lamp (Genie Effect)</summary>
+      <description>Deform windows into the dock using the authentic macOS genie magic lamp animation.</description>
+    </key>
+
+    <key type="d" name="magic-lamp-duration">
+      <default>350.0</default>
+      <summary>Magic Lamp Animation Duration</summary>
+      <description>Duration in milliseconds for the window minimize/unminimize genie deformation.</description>
     </key>
 
     <key type="s" name="battery-percentage-mode">
@@ -799,10 +839,70 @@
       <description>Place clock and notification center at the far right of the top bar.</description>
     </key>
 
+    <key type="as" name="topbar-right-box-order">
+      <default>['system-monitor', 'MakUserSwitcher', 'keyboard', 'MakBluetoothBattery', 'quickSettings', 'MakCaffeine', 'MakPowerSaver', 'MakNotes', 'MakClipboard', 'MakSpotlight', 'MakControlCenter', 'MakQuickSettings', 'dateMenu']</default>
+      <summary>Top Bar Right Box Items Order</summary>
+      <description>Ordered list of statusArea indicator roles for the right side of the panel.</description>
+    </key>
+
     <key type="b" name="topbar-global-menu">
-      <default>false</default>
+      <default>true</default>
       <summary>Global App Menus</summary>
       <description>Display macOS File, Edit, View, Window, Help menus next to App Name.</description>
+    </key>
+
+    <key type="b" name="global-menu-app-enabled">
+      <default>true</default>
+      <summary>Show App Menu</summary>
+      <description>Show active application title and menu in global menu.</description>
+    </key>
+
+    <key type="b" name="global-menu-file-enabled">
+      <default>true</default>
+      <summary>Show File Menu</summary>
+      <description>Show File dropdown in global menu.</description>
+    </key>
+
+    <key type="b" name="global-menu-edit-enabled">
+      <default>true</default>
+      <summary>Show Edit Menu</summary>
+      <description>Show Edit dropdown in global menu.</description>
+    </key>
+
+    <key type="b" name="global-menu-view-enabled">
+      <default>true</default>
+      <summary>Show View Menu</summary>
+      <description>Show View dropdown in global menu.</description>
+    </key>
+
+    <key type="b" name="global-menu-go-enabled">
+      <default>true</default>
+      <summary>Show Go Menu</summary>
+      <description>Show Go dropdown in global menu.</description>
+    </key>
+
+    <key type="b" name="global-menu-window-enabled">
+      <default>true</default>
+      <summary>Show Window Menu</summary>
+      <description>Show Window dropdown in global menu.</description>
+    </key>
+
+    <key type="b" name="global-menu-help-enabled">
+      <default>true</default>
+      <summary>Show Help Menu</summary>
+      <description>Show Help dropdown in global menu.</description>
+    </key>
+
+    <key type="s" name="global-menu-custom-menus">
+      <default>"[]"</default>
+      <summary>Custom Global Menus</summary>
+      <description>JSON list of custom menu sections.</description>
+    </key>
+
+    <key type="s" name="global-menu-desktop-app-name">
+      <default>"Finder"</default>
+      <summary>Desktop App Name</summary>
+      <description>Name used when desktop / no app window is active.</description>
     </key>
 
     <key type="s" name="topbar-text-color">
@@ -1333,13 +1433,14 @@
          ═════════════════════════════════════════════════════════════════════ -->
     <key type="s" name="theme-mode">
       <default>'dark-amoled'</default>
-      <choices>
-        <choice value='dark-amoled'/>
-        <choice value='dark-solid'/>
-        <choice value='light-solid'/>
-      </choices>
       <summary>Active macOS Theme</summary>
-      <description>Selected theme: dark-amoled, dark-solid, or light-solid.</description>
+      <description>Selected theme mode.</description>
+    </key>
+
+    <key type="s" name="active-theme-key">
+      <default>'dark'</default>
+      <summary>Active Mak Theme Key</summary>
+      <description>Identifier of the active curated theme (dark, dark-glassy, spacegray, spacegray-glassy, amoled, amoled-glassy, light, light-glassy).</description>
     </key>
 
     <key type="s" name="theme-flavor">
@@ -1533,6 +1634,161 @@
       <range min="0.0" max="1.0"/>
       <summary>Desktop Context Menu Tint Strength</summary>
       <description>Intensity factor for desktop context menu tint layer.</description>
+    </key>
+
+    <key type="b" name="notification-blur">
+      <default>true</default>
+      <summary>Notification Liquid Glass</summary>
+      <description>Hardware-accelerated liquid glass blur and rim refraction on desktop notification banners.</description>
+    </key>
+
+    <key type="i" name="notification-blur-radius">
+      <default>16</default>
+      <range min="0" max="64"/>
+      <summary>Notification Blur Radius</summary>
+      <description>Gaussian blur radius in pixels for desktop notification banners.</description>
+    </key>
+
+    <key type="s" name="notification-tint-color">
+      <default>'#ffffff'</default>
+      <summary>Notification Tint Color</summary>
+      <description>Hex tint color layer for desktop notifications.</description>
+    </key>
+
+    <key type="d" name="notification-tint-strength">
+      <default>0.08</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Notification Tint Strength</summary>
+      <description>Intensity factor for desktop notification tint layer.</description>
+    </key>
+
+    <key type="b" name="osd-blur">
+      <default>true</default>
+      <summary>OSD Liquid Glass</summary>
+      <description>Hardware-accelerated liquid glass on on-screen display (OSD) popups.</description>
+    </key>
+
+    <key type="i" name="osd-blur-radius">
+      <default>16</default>
+      <range min="0" max="64"/>
+      <summary>OSD Blur Radius</summary>
+      <description>Gaussian blur radius in pixels for OSD popups.</description>
+    </key>
+
+    <key type="i" name="osd-radius">
+      <default>16</default>
+      <range min="0" max="48"/>
+      <summary>OSD Corner Radius</summary>
+      <description>Corner curvature radius in pixels for OSD popups.</description>
+    </key>
+
+    <key type="s" name="osd-tint-color">
+      <default>'#ffffff'</default>
+      <summary>OSD Tint Color</summary>
+      <description>Hex tint color layer for OSD popups.</description>
+    </key>
+
+    <key type="d" name="osd-tint-strength">
+      <default>0.08</default>
+      <range min="0.0" max="1.0"/>
+      <summary>OSD Tint Strength</summary>
+      <description>Intensity factor for OSD tint layer.</description>
+    </key>
+
+    <key type="b" name="spotlight-liquid-glass">
+      <default>true</default>
+      <summary>Spotlight Liquid Glass</summary>
+      <description>Hardware-accelerated Snell-law optical refraction and specular sheen on Spotlight search modal.</description>
+    </key>
+
+    <key type="i" name="spotlight-blur-radius">
+      <default>32</default>
+      <range min="0" max="100"/>
+      <summary>Spotlight Blur Radius</summary>
+      <description>Gaussian blur radius in pixels behind Spotlight search modal.</description>
+    </key>
+
+    <key type="d" name="spotlight-refraction-strength">
+      <default>0.42</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Spotlight Refraction Strength</summary>
+      <description>Optical Snell-law refraction bending strength along Spotlight borders.</description>
+    </key>
+
+    <key type="d" name="spotlight-chromatic-dispersion">
+      <default>0.08</default>
+      <range min="0.0" max="0.5"/>
+      <summary>Spotlight Chromatic Dispersion</summary>
+      <description>Prism chromatic wavelength dispersion on Spotlight edges.</description>
+    </key>
+
+    <key type="d" name="topbar-glass-level">
+      <default>0.60</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Top Bar Glass Level</summary>
+      <description>Optical refraction depth for top menu bar glass.</description>
+    </key>
+
+    <key type="b" name="alttab-liquid-glass">
+      <default>true</default>
+      <summary>Alt+Tab Switcher Liquid Glass</summary>
+      <description>Hardware-accelerated liquid glass refraction and specular rim on Alt+Tab window switcher.</description>
+    </key>
+
+    <key type="i" name="alttab-blur-radius">
+      <default>18</default>
+      <range min="0" max="64"/>
+      <summary>Alt+Tab Blur Radius</summary>
+      <description>Gaussian blur radius in pixels for Alt+Tab window switcher.</description>
+    </key>
+
+    <key type="i" name="alttab-corner-radius">
+      <default>24</default>
+      <range min="0" max="48"/>
+      <summary>Alt+Tab Corner Radius</summary>
+      <description>Corner curvature radius in pixels for Alt+Tab window switcher.</description>
+    </key>
+
+    <key type="s" name="alttab-tint-color">
+      <default>'#ffffff'</default>
+      <summary>Alt+Tab Tint Color</summary>
+      <description>Hex tint color layer for Alt+Tab window switcher.</description>
+    </key>
+
+    <key type="d" name="alttab-tint-strength">
+      <default>0.08</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Alt+Tab Tint Strength</summary>
+      <description>Intensity factor for Alt+Tab tint layer.</description>
+    </key>
+
+    <!-- Master Tint Override (All Chrome Elements Except Dock) -->
+    <key type="b" name="glass-master-tint-override">
+      <default>false</default>
+      <summary>Master Glass Tint Override</summary>
+      <description>When enabled, uniformly overrides the glass tint color and opacity across all desktop chrome (top bar, control center, menus, notifications, OSDs, alt-tab, and windows), while keeping the floating dock independent.</description>
+    </key>
+
+    <key type="s" name="glass-master-tint-color">
+      <default>'#ffffff'</default>
+      <summary>Master Glass Tint Color</summary>
+      <description>Master hex color tint applied to all chrome elements when master tint override is active.</description>
+    </key>
+
+    <key type="d" name="glass-master-tint-strength">
+      <default>0.08</default>
+      <range min="0.0" max="1.0"/>
+      <summary>Master Glass Tint Strength</summary>
+      <description>Master opacity factor for the glass tint layer across all chrome elements when master tint override is active.</description>
+    </key>
+
+    <!-- ═════════════════════════════════════════════════════════════════════
+         LIQUID GLASS ICON STUDIO SETTINGS
+         ═════════════════════════════════════════════════════════════════════ -->
+    <key type="s" name="glass-icon-tint">
+      <default>'#ffffff'</default>
+      <summary>Liquid Glass Icon Tint</summary>
+      <description>Hex color tint applied to monochromatic Liquid Glass app icons.</description>
     </key>
 
   </schema>

@@ -18,14 +18,13 @@ const { KiwiMenu } = await import(`./kiwimenu.js?v=${_uid}`);
 const { BluetoothBatteryButton } = await import(`./bluetoothBattery.js?v=${_uid}`);
 const { UserSwitcherController } = await import(`./userSwitcher.js?v=${_uid}`);
 const { MenuStyleController } = await import(`../appearance/menuStyleController.js?v=${_uid}`);
-const { WindowCornersModule } = await import(`../window-corners/cornersModule.js?v=${_uid}`);
-const { BlurModule } = await import(`../blur/blurModule.js?v=${_uid}`);
 const { ClipboardButton } = await import(`./clipboardButton.js?v=${_uid}`);
 const { CaffeineButton } = await import(`./caffeineButton.js?v=${_uid}`);
 const { NotesButton } = await import(`./notesButton.js?v=${_uid}`);
 const { DynamicIsland } = await import(`./dynamicIsland.js?v=${_uid}`);
 const { MacBatteryController } = await import(`./macBattery.js?v=${_uid}`);
 const { PowerSaverButton } = await import(`./powerSaverButton.js?v=${_uid}`);
+const { GlobalMenuModule } = await import(`../global-menu/globalMenuModule.js?v=${_uid}`);
 
 const AppTitleButton = GObject.registerClass(
     { GTypeName: `MakAppTitleButton_${_uid}` },
@@ -129,6 +128,7 @@ export class TopBarModule {
         this._settings = extension.getSettings('org.gnome.shell.extensions.mak');
         this._interfaceSettings = new Gio.Settings({ schema_id: 'org.gnome.desktop.interface' });
         this._appleMenu = null;
+        this._globalMenu = null;
         this._appTitle = null;
         this._userSwitcher = null;
         this._btBattery = null;
@@ -145,38 +145,13 @@ export class TopBarModule {
         this._clockMoved = false;
         this._origBannerAlignment = null;
         this._activitiesHidden = false;
+        this._rightBoxChildAddedId = 0;
         this._settingsChangedId = 0;
         this._interfaceChangedId = 0;
+        this._isRepositioningStats = false;
     }
 
     enable() {
-        // Hot-reload dynamic styling, corners, and blur modules to ensure latest codebase runs
-        if (this._extension) {
-            try {
-                if (this._extension._menuStyle) this._extension._menuStyle.disable();
-                this._extension._menuStyle = new MenuStyleController(this._extension);
-                this._extension._menuStyle.enable();
-            } catch (err) {
-                console.warn('[Mak TopBar] Could not hot-reload MenuStyleController:', err);
-            }
-
-            try {
-                if (this._extension._windowCorners) this._extension._windowCorners.disable();
-                this._extension._windowCorners = new WindowCornersModule(this._extension);
-                this._extension._windowCorners.enable();
-            } catch (err) {
-                console.warn('[Mak TopBar] Could not hot-reload WindowCornersModule:', err);
-            }
-
-            try {
-                if (this._extension._blur) this._extension._blur.disable();
-                this._extension._blur = new BlurModule(this._extension);
-                this._extension._blur.enable();
-            } catch (err) {
-                console.warn('[Mak TopBar] Could not hot-reload BlurModule:', err);
-            }
-        }
-
         // 1. Hide default GNOME Activities / Workspace Indicator
         this._hideActivities(true);
 
@@ -185,8 +160,13 @@ export class TopBarModule {
             this._enableAppleMenu();
         }
 
-        // 3. Add Active App Title in bold
-        if (this._settings.get_boolean('topbar-app-title')) {
+        // 3. Add Global Menu or fallback to static App Title
+        const useGlobalMenu = this._settings.settings_schema?.has_key('topbar-global-menu')
+            ? this._settings.get_boolean('topbar-global-menu')
+            : true;
+        if (useGlobalMenu) {
+            this._enableGlobalMenu();
+        } else if (this._settings.get_boolean('topbar-app-title')) {
             this._enableAppTitle();
         }
 
@@ -253,8 +233,14 @@ export class TopBarModule {
             this._moveClockToRight();
         }
 
-        // 10. Apply exact macOS Right Box sequence
+        // 10. Apply exact macOS Right Box sequence & Move Stats to Custom Order
         this._applyRightBoxOrder();
+
+        if (Main.panel._rightBox) {
+            this._rightBoxChildAddedId = Main.panel._rightBox.connect('child-added', () => {
+                this._applyRightBoxOrder();
+            });
+        }
 
         // 11. Apply Glass Blur & Styling to Top Bar
         if (this._settings.get_boolean('topbar-blur')) {
@@ -279,9 +265,22 @@ export class TopBarModule {
             if (key === 'topbar-apple-menu') {
                 if (this._settings.get_boolean('topbar-apple-menu')) this._enableAppleMenu();
                 else this._disableAppleMenu();
+            } else if (key === 'topbar-global-menu') {
+                if (this._settings.get_boolean('topbar-global-menu')) {
+                    this._disableAppTitle();
+                    this._enableGlobalMenu();
+                } else {
+                    this._disableGlobalMenu();
+                    if (this._settings.get_boolean('topbar-app-title')) this._enableAppTitle();
+                }
             } else if (key === 'topbar-app-title') {
-                if (this._settings.get_boolean('topbar-app-title')) this._enableAppTitle();
-                else this._disableAppTitle();
+                const useGlobalMenu = this._settings.settings_schema?.has_key('topbar-global-menu')
+                    ? this._settings.get_boolean('topbar-global-menu')
+                    : true;
+                if (!useGlobalMenu) {
+                    if (this._settings.get_boolean('topbar-app-title')) this._enableAppTitle();
+                    else this._disableAppTitle();
+                }
             } else if (key === 'topbar-user-switcher') {
                 if (this._settings.get_boolean('topbar-user-switcher')) this._enableUserSwitcher();
                 else this._disableUserSwitcher();
@@ -321,10 +320,14 @@ export class TopBarModule {
                 if (this._settings.get_boolean('topbar-mak-menu')) this._enableMakQuickSettingsButton();
                 else this._disableMakQuickSettingsButton();
                 this._applyRightBoxOrder();
+            } else if (key === 'topbar-right-box-order') {
+                this._applyRightBoxOrder();
             } else if (key === 'topbar-clock-right') {
                 if (this._settings.get_boolean('topbar-clock-right')) this._moveClockToRight();
                 else this._restoreClock();
                 this._applyRightBoxOrder();
+            } else if (key === 'topbar-stats-left') {
+                this._repositionSystemMonitor();
             } else if (key === 'topbar-hide-activities') {
                 this._hideActivities(this._settings.get_boolean('topbar-hide-activities'));
             } else if (key === 'topbar-media-pill') {
@@ -375,6 +378,31 @@ export class TopBarModule {
         if (this._appleMenu) {
             try { this._appleMenu.destroy(); } catch (e) {}
             this._appleMenu = null;
+        }
+    }
+
+    async _enableGlobalMenu() {
+        if (this._globalMenu) return;
+        try {
+            let Cls = GlobalMenuModule;
+            try {
+                const mod = await import(`../global-menu/globalMenuModule.js?v=${Date.now()}`);
+                if (mod && mod.GlobalMenuModule) Cls = mod.GlobalMenuModule;
+            } catch (e) {}
+            this._globalMenu = new Cls(this._extension);
+            this._globalMenu.enable();
+        } catch (err) {
+            console.warn('[Mak TopBar] Could not enable Global Menu:', err);
+            if (this._settings.get_boolean('topbar-app-title')) {
+                this._enableAppTitle();
+            }
+        }
+    }
+
+    _disableGlobalMenu() {
+        if (this._globalMenu) {
+            try { this._globalMenu.disable(); } catch (e) {}
+            this._globalMenu = null;
         }
     }
 
@@ -668,45 +696,92 @@ export class TopBarModule {
     }
 
     _applyRightBoxOrder() {
-        const rightBox = Main.panel._rightBox;
-        if (!rightBox) return;
+        if (this._isRepositioningStats) return;
+        this._isRepositioningStats = true;
+        try {
+            const rightBox = Main.panel._rightBox;
+            if (!rightBox) return;
 
-        // Visual order in macOS (from left to right):
-        // 1. User Switcher ("parv@arch")
-        // 2. Keyboard layout (Input Source)
-        // 3. Bluetooth Battery indicator
-        // 4. Quick Settings (Wi-Fi, Battery %, etc.)
-        // 5. Spotlight Search (🔍)
-        // 6. Control Center (⚎)
-        // 7. Mak Quick Settings (⌘)
-        // 8. Date & Time (Far Right Corner)
-        const order = [
-            'MakUserSwitcher',
-            'keyboard',
-            'MakBluetoothBattery',
-            'quickSettings',
-            'MakCaffeine',
-            'MakPowerSaver',
-            'MakNotes',
-            'MakClipboard',
-            'MakSpotlight',
-            'MakControlCenter',
-            'MakQuickSettings',
-            'dateMenu',
-        ];
+            let order = [
+                'system-monitor',
+                'MakUserSwitcher',
+                'keyboard',
+                'MakBluetoothBattery',
+                'quickSettings',
+                'MakCaffeine',
+                'MakPowerSaver',
+                'MakNotes',
+                'MakClipboard',
+                'MakSpotlight',
+                'MakControlCenter',
+                'MakQuickSettings',
+                'dateMenu',
+            ];
 
-        order.forEach(role => {
-            const item = Main.panel.statusArea[role];
-            const container = item?.container;
-            if (container && container.get_parent() === rightBox) {
-                const children = rightBox.get_children();
-                if (children.length > 0 && children[children.length - 1] !== container) {
-                    rightBox.remove_child(container);
-                    rightBox.add_child(container);
+            if (this._settings?.settings_schema?.has_key('topbar-right-box-order')) {
+                const customOrder = this._settings.get_strv('topbar-right-box-order');
+                if (Array.isArray(customOrder) && customOrder.length > 0) {
+                    order = customOrder;
                 }
             }
-        });
-        console.log('[Mak TopBar] RightBox order applied cleanly. UserSwitcher label:', this._userSwitcher?._userSwitcher?._nameLabel?.get_text());
+
+            const sysRole = 'system-monitor@gnome-shell-extensions.gcampax.github.com';
+            let sysContainer = Main.panel.statusArea[sysRole]?.container;
+            if (!sysContainer) {
+                const searchBoxes = [Main.panel._rightBox, Main.panel._leftBox, Main.panel._centerBox];
+                for (const box of searchBoxes) {
+                    if (!box) continue;
+                    for (const child of box.get_children()) {
+                        if (child.has_style_class_name?.('system-monitor-stat-sections') ||
+                            child.style_class?.includes('system-monitor') ||
+                            (child.get_children && child.get_children().some(c =>
+                                c.has_style_class_name?.('system-monitor-stat-sections') ||
+                                c.style_class?.includes('system-monitor')))) {
+                            sysContainer = child;
+                            break;
+                        }
+                    }
+                    if (sysContainer) break;
+                }
+            }
+
+            if (sysContainer) {
+                sysContainer.remove_style_class_name('mak-system-stats-left');
+                sysContainer.remove_style_class_name('mak-system-stats-center');
+                sysContainer.add_style_class_name('mak-system-stats-right');
+            }
+
+            order.forEach(role => {
+                let container = null;
+                if (role === 'system-monitor') {
+                    container = sysContainer;
+                } else {
+                    const item = Main.panel.statusArea[role];
+                    container = item?.container;
+                }
+                if (container) {
+                    const currentParent = container.get_parent();
+                    if (currentParent !== rightBox) {
+                        if (currentParent) currentParent.remove_child(container);
+                        rightBox.add_child(container);
+                    } else {
+                        const children = rightBox.get_children();
+                        if (children.length > 0 && children[children.length - 1] !== container) {
+                            rightBox.remove_child(container);
+                            rightBox.add_child(container);
+                        }
+                    }
+                }
+            });
+        } catch (e) {
+            console.warn('[Mak TopBar] Could not apply right box order:', e);
+        } finally {
+            this._isRepositioningStats = false;
+        }
+    }
+
+    _repositionSystemMonitor() {
+        this._applyRightBoxOrder();
     }
 
     _enableMediaPill() {
@@ -824,9 +899,27 @@ export class TopBarModule {
         }
         this._interfaceSettings = null;
 
+        if (this._rightBoxChildAddedId && Main.panel._rightBox) {
+            try { Main.panel._rightBox.disconnect(this._rightBoxChildAddedId); } catch (e) {}
+            this._rightBoxChildAddedId = 0;
+        }
+
+        try {
+            const sysRole = 'system-monitor@gnome-shell-extensions.gcampax.github.com';
+            const container = Main.panel.statusArea[sysRole]?.container;
+            if (container && (container.get_parent() === Main.panel._leftBox || container.get_parent() === Main.panel._centerBox)) {
+                container.get_parent().remove_child(container);
+                Main.panel._rightBox.insert_child_at_index(container, 0);
+                container.remove_style_class_name('mak-system-stats-left');
+                container.remove_style_class_name('mak-system-stats-center');
+                container.remove_style_class_name('mak-system-stats-right');
+            }
+        } catch (e) {}
+
         this._restoreClock();
         this._hideActivities(false);
 
+        this._disableGlobalMenu();
         this._disableDynamicIsland();
         this._disableNotesButton();
         this._disableCaffeineButton();

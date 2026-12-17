@@ -90,6 +90,7 @@ export class BlurModule {
             appSettings.set_int('opacity', isGlassyTheme ? 215 : 255);
             appSettings.set_int('corner-radius', 16);
             appSettings.set_boolean('corner-when-maximized', true);
+            appSettings.set_boolean('blur-on-overview', true);
 
             // Blacklist Chrome, Chromium, Brave, VS Code, and Electron apps from whole-window translucency
             // to keep web and editor content completely solid, crisp, and bug-free
@@ -232,6 +233,8 @@ export class BlurModule {
                 // Moderate blur (8-16px) allows physical Snell-law light bending and chromatic dispersion
                 // to be strikingly perceptible rather than washed out by excessive diffusion.
                 const glassBlurRadius = Math.max(3.0, Math.min(20.0, sigma * 0.35));
+                const effectiveRefraction = Math.max(0.65, refractionStrength);
+                const effectiveDispersion = Math.max(0.12, chromaticDispersion);
 
                 if (!pipelines['pipeline_liquid_glass']) {
                     pipelines['pipeline_liquid_glass'] = {
@@ -241,15 +244,15 @@ export class BlurModule {
                                 type: 'refraction',
                                 id: 'effect_liquid_glass_01',
                                 params: {
-                                    strength: refractionStrength,
+                                    strength: effectiveRefraction,
                                     blur_radius: glassBlurRadius,
-                                    edge_size: 24.0,
+                                    edge_size: 28.0,
                                     falloff: 2.2,
                                     corner_radius: 20.0,
-                                    rim_width: 4.8,
-                                    rgb_fringing: chromaticDispersion,
-                                    gloss: 0.60,
-                                    tint: 0.14,
+                                    rim_width: 5.2,
+                                    rgb_fringing: effectiveDispersion,
+                                    gloss: 0.65,
+                                    tint: 0.10,
                                 }
                             }
                         ]
@@ -258,11 +261,13 @@ export class BlurModule {
                 } else {
                     for (const eff of pipelines['pipeline_liquid_glass'].effects) {
                         if (eff.type === 'refraction') {
-                            eff.params.strength = refractionStrength;
-                            eff.params.rgb_fringing = chromaticDispersion;
+                            eff.params.strength = effectiveRefraction;
+                            eff.params.rgb_fringing = effectiveDispersion;
                             eff.params.blur_radius = glassBlurRadius;
-                            eff.params.gloss = 0.60;
-                            eff.params.tint = 0.14;
+                            eff.params.edge_size = 28.0;
+                            eff.params.rim_width = 0.0;
+                            eff.params.gloss = 0.65;
+                            eff.params.tint = 0.10;
                             changed = true;
                         }
                     }
@@ -280,14 +285,24 @@ export class BlurModule {
 
             if (liquidGlass) {
                 // When hardware Liquid Glass is active, disable BMS panel & application blur
-                // to avoid double-blur while keeping popup refraction blur active for submenus and context menus
+                // to avoid double-blur while keeping popup refraction blur active for submenus, context menus, and Alt+Tab
                 panelSettings.set_boolean('blur', false);
                 popupSettings.set_boolean('blur', true);
                 popupSettings.set_boolean('static-blur', false);
                 popupSettings.set_string('pipeline', 'pipeline_liquid_glass');
                 try {
+                    const coverflowSettings = new Gio.Settings({ schema_id: 'org.gnome.shell.extensions.blur-my-shell.coverflow-alt-tab' });
+                    coverflowSettings.set_boolean('blur', true);
+                    coverflowSettings.set_string('pipeline', 'pipeline_liquid_glass');
+                } catch (e) {}
+                try {
+                    const winListSettings = new Gio.Settings({ schema_id: 'org.gnome.shell.extensions.blur-my-shell.window-list' });
+                    winListSettings.set_boolean('blur', true);
+                } catch (e) {}
+                try {
                     const appSettings = new Gio.Settings({ schema_id: 'org.gnome.shell.extensions.blur-my-shell.applications' });
-                    appSettings.set_boolean('blur', false);
+                    appSettings.set_boolean('blur', isGlassyTheme);
+                    appSettings.set_boolean('blur-on-overview', true);
                 } catch (e) {}
                 if (!this._liquidGlass) {
                     this._liquidGlass = new LiquidGlassController(this._extension);
@@ -301,8 +316,18 @@ export class BlurModule {
                 panelSettings.set_boolean('blur', true);
                 popupSettings.set_boolean('blur', true);
                 try {
+                    const coverflowSettings = new Gio.Settings({ schema_id: 'org.gnome.shell.extensions.blur-my-shell.coverflow-alt-tab' });
+                    coverflowSettings.set_boolean('blur', false);
+                    coverflowSettings.set_string('pipeline', 'pipeline_default');
+                } catch (e) {}
+                try {
+                    const winListSettings = new Gio.Settings({ schema_id: 'org.gnome.shell.extensions.blur-my-shell.window-list' });
+                    winListSettings.set_boolean('blur', false);
+                } catch (e) {}
+                try {
                     const appSettings = new Gio.Settings({ schema_id: 'org.gnome.shell.extensions.blur-my-shell.applications' });
                     appSettings.set_boolean('blur', isGlassyTheme);
+                    appSettings.set_boolean('blur-on-overview', true);
                     appSettings.set_int('opacity', isGlassyTheme ? 215 : 255);
                 } catch (e) {}
                 panelSettings.set_boolean('static-blur', false);
