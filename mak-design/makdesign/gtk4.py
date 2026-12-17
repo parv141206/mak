@@ -5,6 +5,7 @@ these rules win without !important. Mode-dependent values are CSS custom propert
 :root and re-set under @media (prefers-color-scheme: dark), so switching appearance
 restyles every running app live. Geometry is the same in both modes and is written inline.
 """
+from . import chromium
 from . import color as C
 from .tokens import resolve
 
@@ -408,4 +409,8 @@ banner > revealer > widget {{ background-color: var(--mak-fill3); }}
 toast {{ border-radius: 999px; }}
 .osd.toolbar, .osd > .toolbar {{ border-radius: 999px; }}
 """)
+    # Chrome (GTK 4 since ~M140) draws its WaylandWindowDecorations frame with this stylesheet.
+    acc = (prefs or {}).get("chromium_accent", "default")
+    out.append(chromium.css(L, acc))
+    out.append("@media (prefers-color-scheme: dark) {\n" + chromium.css(D, acc) + "}\n")
     return "".join(out)

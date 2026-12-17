@@ -40,7 +40,8 @@ def session():
                 except Exception as e:  # keep the session alive
                     print("mak-design: apply failed:", e, file=sys.stderr)
     threading.Thread(target=watch, args=(mon, ("design-version", "design-appearance", "design-glass-tint",
-                                                 "design-font-scale", "design-sidebar-size")), daemon=True).start()
+                                                 "design-font-scale", "design-sidebar-size",
+                                                 "chromium-topbar-accent")), daemon=True).start()
     threading.Thread(target=watch, args=(acc, None), daemon=True).start()
     # The menu-bar text colour follows the wallpaper (and the dark wallpaper variant).
     bg = subprocess.Popen(["gsettings", "monitor", "org.gnome.desktop.background"], stdout=subprocess.PIPE, text=True)

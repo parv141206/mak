@@ -7,6 +7,7 @@ look. Chromium/Electron draw their titlebar buttons and frame colours from this 
 """
 import os
 
+from . import chromium
 from . import color as C
 from .tokens import resolve
 
@@ -257,18 +258,19 @@ def write_theme(version, themes_dir, prefs=None):
     gtk3 = os.path.join(root, "gtk-3.0")
     os.makedirs(gtk3, exist_ok=True)
     light, dark = resolve(version, "light", prefs), resolve(version, "dark", prefs)
+    acc = (prefs or {}).get("chromium_accent", "default")
     with open(os.path.join(gtk3, "gtk.css"), "w", encoding="utf-8") as f:
-        f.write(_css(light))
+        f.write(_css(light) + chromium.css(light, acc))
     with open(os.path.join(gtk3, "gtk-dark.css"), "w", encoding="utf-8") as f:
-        f.write(_css(dark))
+        f.write(_css(dark) + chromium.css(dark, acc))
     # GTK 3 only follows GNOME's dark style through the theme *name*, so also write
     # Mak-<Version>-dark whose gtk.css is the dark variant; apply() picks the name.
     droot = os.path.join(themes_dir, name + "-dark", "gtk-3.0")
     os.makedirs(droot, exist_ok=True)
     with open(os.path.join(droot, "gtk.css"), "w", encoding="utf-8") as f:
-        f.write(_css(dark))
+        f.write(_css(dark) + chromium.css(dark, acc))
     with open(os.path.join(droot, "gtk-dark.css"), "w", encoding="utf-8") as f:
-        f.write(_css(dark))
+        f.write(_css(dark) + chromium.css(dark, acc))
     for n in (name, name + "-dark"):
         with open(os.path.join(themes_dir, n, "index.theme"), "w", encoding="utf-8") as f:
             f.write("[Desktop Entry]\nType=X-GNOME-Metatheme\nName=%s\nComment=mak-design %s\nEncoding=UTF-8\n\n"

@@ -83,6 +83,7 @@ def prefs():
         "font_scale": float(get("design-font-scale", 1.0)),
         "sidebar_size": get("design-sidebar-size", "medium"),
         "menubar_text": menubar_text(),
+        "chromium_accent": get("chromium-topbar-accent", "default"),
     }
 
 
