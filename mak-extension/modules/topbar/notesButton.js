@@ -115,20 +115,20 @@ export const NotesButton = GObject.registerClass(
             this.menu.removeAll();
 
             const container = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-notes-container',
             });
             this.menu.box.add_child(container);
 
             // ── 1. HEADER ROW ──
             const headerBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notes-header',
                 y_align: Clutter.ActorAlign.CENTER,
             });
 
             const titleBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notes-title-box',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_expand: true,
@@ -158,7 +158,7 @@ export const NotesButton = GObject.registerClass(
 
             // Action Buttons
             const actionsBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notes-actions-box',
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -210,7 +210,7 @@ export const NotesButton = GObject.registerClass(
             });
 
             const textWrapBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-notes-text-wrap',
                 x_expand: true,
                 y_expand: true,

@@ -11,6 +11,7 @@ import { WindowCornersModule } from './modules/window-corners/cornersModule.js';
 import { BlurModule } from './modules/blur/blurModule.js';
 import { MenuStyleController } from './modules/appearance/menuStyleController.js';
 import { ZenModule } from './modules/zen/zenModule.js';
+import { DesignModule } from './modules/design/designModule.js';
 
 export default class MakExtension extends Extension {
     async enable() {
@@ -78,8 +79,10 @@ export default class MakExtension extends Extension {
             this._onSettingChanged(key);
         });
 
-        // Always enable unified menu & shell appearance
-        this._menuStyle.enable();
+        // Shell appearance: the token-driven design engine (Tahoe / Golden Gate), or the
+        // legacy menu style controller when the engine is switched off.
+        this._design = new DesignModule(this);
+        this._syncDesignEngine();
 
         // Enable configured features
         if (this._settings.get_boolean('dock-enabled')) {
@@ -109,7 +112,27 @@ export default class MakExtension extends Extension {
         console.log('[Mak] Unified macOS Experience Suite Enabled successfully.');
     }
 
+    _designEngineOn() {
+        return this._settings.settings_schema.has_key('design-engine') &&
+            this._settings.get_boolean('design-engine');
+    }
+
+    _syncDesignEngine() {
+        if (this._designEngineOn()) {
+            try { this._menuStyle?.disable(); } catch (e) {}
+            try { this._design.enable(); } catch (e) { console.error('[Mak Design] Enable error:', e); }
+        } else {
+            try { this._design?.disable(); } catch (e) {}
+            try { this._menuStyle.enable(); } catch (e) { console.error('[Mak Appearance] Enable error:', e); }
+        }
+    }
+
     _onSettingChanged(key) {
+        if (key === 'design-engine') {
+            this._design?.disable();
+            this._syncDesignEngine();
+            return;
+        }
         if (key === 'dock-enabled') {
             if (this._settings.get_boolean('dock-enabled'))
                 this._dock.enable();
@@ -175,8 +198,10 @@ export default class MakExtension extends Extension {
         try { this._windowCorners?.disable(); } catch (e) {}
         try { this._blur?.disable(); } catch (e) {}
         try { this._menuStyle?.disable(); } catch (e) {}
+        try { this._design?.disable(); } catch (e) {}
 
         this._animations = null;
+        this._design = null;
 
         this._zen = null;
         this._dock = null;

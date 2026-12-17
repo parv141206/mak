@@ -464,7 +464,7 @@ export const UserSwitcherButton = GObject.registerClass(
       });
 
       const box = new St.BoxLayout({
-        vertical: false,
+        orientation: Clutter.Orientation.HORIZONTAL,
         y_align: Clutter.ActorAlign.CENTER,
         x_expand: true,
         style_class: 'mak-user-row-box',
@@ -489,7 +489,7 @@ export const UserSwitcherButton = GObject.registerClass(
       box.add_child(avatarBin);
 
       const textBox = new St.BoxLayout({
-        vertical: true,
+        orientation: Clutter.Orientation.VERTICAL,
         y_align: Clutter.ActorAlign.CENTER,
         x_expand: true,
         style_class: 'mak-user-text-box',

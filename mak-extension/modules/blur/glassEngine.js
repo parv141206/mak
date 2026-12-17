@@ -75,6 +75,7 @@ export class GlassBlurPipeline {
             } else {
                 // ── 2. ZERO-KORNERS STATIC BLUR (wallpaper blit + corner.glsl) ──
                 console.log('[Mak GlassBlur] Using zero-korner static wallpaper blur pipeline.');
+                const monitor = this._getMonitor();
                 const monW = monitor ? Math.max(100, monitor.width) : 1920;
                 const monH = monitor ? Math.max(100, monitor.height) : 1080;
 

@@ -1,3 +1,4 @@
+import { GLSLEffect } from '../../../compat/glslEffect.js';
 import Meta from 'gi://Meta';
 import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
@@ -13,14 +14,14 @@ import { Pipeline } from '../conveniences/pipeline.js';
 
 export const ChromeTopbarEffect = GObject.registerClass({
     GTypeName: 'MakChromeTopbarEffect',
-}, class ChromeTopbarEffect extends Shell.GLSLEffect {
+}, class ChromeTopbarEffect extends GLSLEffect {
     constructor() {
         super();
         this._locTopbarRatio = this.get_uniform_location('topbarRatio');
         this._locOpacity = this.get_uniform_location('opacity');
     }
 
-    vfunc_build_pipeline() {
+    _buildPipeline() {
         this.add_glsl_snippet(
             Cogl.SnippetHook.FRAGMENT,
             `uniform float topbarRatio;

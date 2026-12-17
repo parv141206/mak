@@ -1,5 +1,6 @@
 /** @file Binds the actual corner rounding shader to the windows. */
 var _a;
+import { GLSLEffect } from '../../compat/glslEffect.js';
 import Cogl from 'gi://Cogl';
 import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
@@ -18,7 +19,7 @@ class Uniforms {
 }
 export const RoundedCornersEffect = GObject.registerClass({
     GTypeName: 'MakRoundedCornersEffect',
-}, class Effect extends Shell.GLSLEffect {
+}, class Effect extends GLSLEffect {
     /**
      * To store a uniform value, we need to know its location in the shader,
      * which is done by calling `this.get_uniform_location()`. This is
@@ -33,7 +34,7 @@ export const RoundedCornersEffect = GObject.registerClass({
                 this.get_uniform_location(k);
         }
     }
-    vfunc_build_pipeline() {
+    _buildPipeline() {
         this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, declarations, code, false);
     }
     /**

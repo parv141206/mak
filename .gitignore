@@ -9,3 +9,4 @@ subprojects/
 scratch/
 themes/*
 !themes/>>>Mac-*-purple
+__pycache__/

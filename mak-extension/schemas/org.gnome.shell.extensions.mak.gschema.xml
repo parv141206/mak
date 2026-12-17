@@ -1791,6 +1791,43 @@
       <description>Hex color tint applied to monochromatic Liquid Glass app icons.</description>
     </key>
 
+  
+    <!-- ── mak-design engine: which macOS to replicate ───────────────────── -->
+    <key type="s" name="design-version">
+      <choices><choice value="tahoe"/><choice value="goldengate"/></choices>
+      <default>'tahoe'</default>
+      <summary>macOS version</summary>
+      <description>Which macOS design mak replicates across GTK 3/4, libadwaita, Flatpak, Electron, Qt and the shell: tahoe (macOS 26) or goldengate (macOS 27).</description>
+    </key>
+    <key type="s" name="design-appearance">
+      <choices><choice value="light"/><choice value="dark"/><choice value="auto"/></choices>
+      <default>'auto'</default>
+      <summary>Appearance</summary>
+      <description>Light, dark, or follow the system color scheme.</description>
+    </key>
+    <key type="d" name="design-glass-tint">
+      <range min="0.0" max="1.0"/>
+      <default>0.0</default>
+      <summary>Liquid Glass: clear to tinted</summary>
+      <description>0 keeps glass clear, 1 makes it tinted and more opaque (the macOS 27 Appearance slider).</description>
+    </key>
+    <key type="s" name="design-sidebar-size">
+      <choices><choice value="small"/><choice value="medium"/><choice value="large"/></choices>
+      <default>'medium'</default>
+      <summary>Sidebar icon size</summary>
+      <description>Sidebar row size, as in macOS System Settings › Appearance.</description>
+    </key>
+    <key type="d" name="design-font-scale">
+      <range min="0.8" max="1.4"/>
+      <default>1.0</default>
+      <summary>Text size</summary>
+      <description>Scales the system font relative to macOS's 13pt body text.</description>
+    </key>
+    <key type="b" name="design-engine">
+      <default>true</default>
+      <summary>Use the mak-design engine</summary>
+      <description>Generate GTK, shell and app themes from Apple's macOS UI kit tokens instead of the legacy theme packs.</description>
+    </key>
   </schema>
 </schemalist>
 

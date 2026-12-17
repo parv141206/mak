@@ -336,7 +336,8 @@ export class TopBarModule {
             } else if (key === 'topbar-transparency' || key === 'topbar-opaque' ||
                        key === 'topbar-transparent' || key === 'topbar-style-mode' ||
                        key === 'global-opacity' || key === 'topbar-blur' ||
-                       key === 'topbar-blur-radius' || key === 'blur-panel') {
+                       key === 'topbar-blur-radius' || key === 'blur-panel' ||
+                       key === 'design-engine') {
                 this._applyPanelTransparency();
             }
         });
@@ -812,7 +813,24 @@ export class TopBarModule {
         }
     }
 
+    _designEngine() {
+        return this._settings.settings_schema?.has_key('design-engine') &&
+            this._settings.get_boolean('design-engine');
+    }
+
     _applyPanelTransparency() {
+        // With the design engine on, the menu bar look comes only from the generated
+        // shell stylesheet (modules/design): no inline styles or legacy mode classes.
+        if (this._designEngine()) {
+            try {
+                Main.panel.set_style('');
+                for (const c of ['light-mode', 'amoled-mode', 'transparent-panel', 'opaque-panel'])
+                    Main.panel.remove_style_class_name(c);
+                Main.panel.add_style_class_name('mak-design');
+            } catch (e) {}
+            return;
+        }
+        Main.panel.remove_style_class_name('mak-design');
         try {
             const isOpaque = this._settings.get_boolean('topbar-opaque');
             const isTransparent = this._settings.settings_schema?.has_key('topbar-transparent')

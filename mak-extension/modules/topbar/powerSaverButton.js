@@ -82,7 +82,7 @@ export const PowerSaverButton = GObject.registerClass(
 
             // Panel Button Layout: Icon + Optional "ECO" Badge
             const btnBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-power-saver-panel-box',
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -185,20 +185,20 @@ export const PowerSaverButton = GObject.registerClass(
             this.menu.removeAll();
 
             const container = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-power-saver-container',
             });
             this.menu.box.add_child(container);
 
             // ── 1. HEADER ──
             const headerBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-power-saver-header',
                 y_align: Clutter.ActorAlign.CENTER,
             });
 
             const titleBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-power-saver-title-box',
                 x_expand: true,
             });
@@ -233,7 +233,7 @@ export const PowerSaverButton = GObject.registerClass(
             });
 
             const toggleBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-power-saver-toggle-content',
                 x_align: Clutter.ActorAlign.CENTER,
                 y_align: Clutter.ActorAlign.CENTER,
@@ -264,12 +264,12 @@ export const PowerSaverButton = GObject.registerClass(
 
             // ── 3. TELEMETRY & BATTERY CARD ──
             const telemetryCard = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-power-saver-card',
             });
 
             const batteryRow = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-power-saver-telemetry-row',
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -306,7 +306,7 @@ export const PowerSaverButton = GObject.registerClass(
             container.add_child(listTitle);
 
             const checklistBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-power-saver-checklist',
             });
 
@@ -323,7 +323,7 @@ export const PowerSaverButton = GObject.registerClass(
             this._chkWidgets = [];
             for (const item of this._chkItems) {
                 const row = new St.BoxLayout({
-                    vertical: false,
+                    orientation: Clutter.Orientation.HORIZONTAL,
                     style_class: 'mak-power-saver-check-row',
                     y_align: Clutter.ActorAlign.CENTER,
                 });

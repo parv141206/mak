@@ -1,0 +1,411 @@
+"""GTK 4 / libadwaita stylesheet (~/.config/gtk-4.0/mak.css).
+
+libadwaita loads ~/.config/gtk-4.0/gtk.css at USER priority, above its own stylesheet, so
+these rules win without !important. Mode-dependent values are CSS custom properties set in
+:root and re-set under @media (prefers-color-scheme: dark), so switching appearance
+restyles every running app live. Geometry is the same in both modes and is written inline.
+"""
+from . import color as C
+from .tokens import resolve
+
+px = lambda v: ("%g" % round(float(v), 2)) + "px"  # noqa: E731
+
+
+def _w(weight):
+    """CSS font-weight GTK accepts (SF Pro's 510/590/860 → nearest named step)."""
+    return max(100, min(900, int(round(weight / 100.0)) * 100))
+
+
+def _vars(m):
+    p = m.palette
+    c = C.css
+    return {
+        # libadwaita's palette → Apple system colours (accent-color picks from these)
+        "--accent-blue": p["blue"], "--accent-teal": p["teal"], "--accent-green": p["green"],
+        "--accent-yellow": p["yellow"], "--accent-orange": p["orange"], "--accent-red": p["red"],
+        "--accent-pink": p["pink"], "--accent-purple": p["purple"], "--accent-slate": p["gray"],
+        "--destructive-bg-color": p["red"], "--destructive-fg-color": "#ffffff", "--destructive-color": p["red"],
+        "--success-bg-color": p["green"], "--success-fg-color": "#ffffff", "--success-color": p["green"],
+        "--warning-bg-color": p["orange"], "--warning-fg-color": "#ffffff", "--warning-color": p["orange"],
+        "--error-bg-color": p["red"], "--error-fg-color": "#ffffff", "--error-color": p["red"],
+        "--window-bg-color": c(m.window_bg), "--window-fg-color": c(m.label),
+        "--view-bg-color": c(m.content_bg), "--view-fg-color": c(m.label),
+        "--headerbar-bg-color": c(m.window_bg), "--headerbar-fg-color": c(m.label),
+        "--headerbar-border-color": c(m.label), "--headerbar-backdrop-color": c(m.window_bg_inactive),
+        "--headerbar-shade-color": "transparent", "--headerbar-darker-shade-color": c(m.separator),
+        "--sidebar-bg-color": c(m.sidebar_bg), "--sidebar-fg-color": c(m.label),
+        "--sidebar-backdrop-color": c(m.sidebar_bg), "--sidebar-border-color": c(m.sidebar_border),
+        "--sidebar-shade-color": "transparent",
+        "--secondary-sidebar-bg-color": c(m.content_bg), "--secondary-sidebar-fg-color": c(m.label),
+        "--secondary-sidebar-backdrop-color": c(m.content_bg),
+        "--secondary-sidebar-border-color": c(m.separator), "--secondary-sidebar-shade-color": "transparent",
+        "--card-bg-color": c(m.group_bg), "--card-fg-color": c(m.label), "--card-shade-color": c(m.separator),
+        "--dialog-bg-color": c(m.window_bg), "--dialog-fg-color": c(m.label),
+        "--popover-bg-color": c(m.popover_solid), "--popover-fg-color": c(m.label),
+        "--popover-shade-color": "transparent",
+        "--thumbnail-bg-color": c(m.control_bg), "--thumbnail-fg-color": c(m.label),
+        "--overview-bg-color": c(m.under_page_bg), "--overview-fg-color": c(m.label),
+        "--shade-color": c(m.separator), "--scrollbar-outline-color": "transparent",
+        "--border-color": c(m.separator),
+        # mak's own
+        "--mak-label": c(m.label), "--mak-label2": c(m.label2), "--mak-label3": c(m.label3),
+        "--mak-title": c(m.title_color), "--mak-subtitle": c(m.subtitle_color),
+        "--mak-separator": c(m.separator), "--mak-fill": c(m.fill), "--mak-fill2": c(m.fill2), "--mak-fill3": c(m.fill3),
+        "--mak-window-shadow": m.window_shadow, "--mak-window-shadow-inactive": m.window_shadow_inactive,
+        "--mak-window-border": c(m.window_border),
+        "--mak-tl-close": m.tl_close, "--mak-tl-min": m.tl_min, "--mak-tl-zoom": m.tl_zoom,
+        **{f"--mak-tl-{k}-img": (f"linear-gradient(to bottom, {a}, {b})" if m.tl_grad else "none")
+           for k, (a, b) in (m.tl_grad or {"close": (0, 0), "min": (0, 0), "zoom": (0, 0)}).items()},
+        "--mak-tl-inactive": c(m.tl_inactive), "--mak-tl-border": c(m.tl_border),
+        "--mak-tb-bg": c(m.tb_bg), "--mak-tb-shadow": m.tb_shadow, "--mak-tb-fg": c(m.tb_icon_color),
+        "--mak-tb-sel": c(m.tb_sel), "--mak-tb-sep": c(m.tb_separator),
+        "--mak-sidebar": c(m.sidebar_bg), "--mak-sidebar-shadow": m.sidebar_shadow,
+        "--mak-sidebar-border": c(m.sidebar_border),
+        "--mak-sidebar-sel": c(m.sidebar_sel), "--mak-sidebar-header": c(m.sidebar_header_fg),
+        "--mak-btn-bg": c(m.btn_bg), "--mak-btn-fg": c(m.btn_fg), "--mak-btn-shadow": m.btn_shadow,
+        "--mak-btn-pressed": c(m.btn_pressed), "--mak-btn-on": c(m.btn_on), "--mak-btn-prominent": m.btn_prominent,
+        "--mak-btn-destructive-bg": c(m.btn_destructive_bg), "--mak-btn-destructive-fg": c(m.btn_destructive_fg),
+        "--mak-field-bg": c(m.field_bg), "--mak-field-border": c(m.field_border),
+        "--mak-search-bg": c(m.search_bg), "--mak-placeholder": c(m.placeholder),
+        "--mak-focus": c(m.focus_ring),
+        "--mak-seg-track": c(m.seg_track), "--mak-seg-sel": c(m.seg_sel), "--mak-seg-sel-fg": c(m.seg_sel_fg),
+        "--mak-seg-sep": c(m.seg_sep),
+        "--mak-switch-off": c(m.switch_off), "--mak-knob": c(m.knob_fill), "--mak-knob-shadow": m.knob_shadow,
+        "--mak-check-bg": c(m.check_bg), "--mak-check-border": c(m.check_border),
+        "--mak-slider-track": c(m.slider_track_bg), "--mak-scroll-thumb": c(m.scroll_thumb),
+        "--mak-menu-bg": c(m.menu_solid), "--mak-menu-sep": c(m.menu_sep), "--mak-menu-sel": m.menu_sel,
+        "--mak-menu-shortcut": c(m.menu_shortcut), "--mak-menu-header": c(m.menu_header),
+        "--mak-menu-submenu": c(m.menu_submenu_bg),
+        "--mak-menu-highlight": c(m.mat_menu.highlight), "--mak-menu-shadow": m.menu_shadow,
+        "--mak-popover-bg": c(m.popover_solid), "--mak-popover-shadow": m.mat_popover.shadow,
+        "--mak-tooltip-bg": c(m.tooltip_bg), "--mak-tooltip-fg": c(m.tooltip_fg),
+        "--mak-group-bg": c(m.group_bg), "--mak-group-border": c(m.group_border), "--mak-form-sep": c(m.form_sep),
+        "--mak-sel-unfocused": c(m.sel_unfocused), "--mak-alt-row": c(m.alt_row),
+        "--mak-alert-cancel-bg": c(m.alert_cancel_bg), "--mak-alert-cancel-fg": c(m.alert_cancel_fg),
+        "--mak-alert-preferred": m.alert_preferred, "--mak-alert-shadow": m.alert_shadow,
+    }
+
+
+def _block(sel, props):
+    return "%s {\n%s\n}\n" % (sel, "\n".join("  %s: %s;" % kv for kv in props.items()))
+
+
+def emit(version, prefs=None):
+    L = resolve(version, "light", prefs)
+    D = resolve(version, "dark", prefs)
+    m = L  # geometry is mode-independent
+    out = ["/* mak-design: %s (macOS %s). Generated from Apple's macOS UI kit tokens — edit tokens, not this file. */\n"
+           % (version, m.macos),
+           _block(":root", {**_vars(L), "--window-radius": px(m.window_radius)}),
+           "@media (prefers-color-scheme: dark) {\n" + _block(":root", _vars(D)) + "}\n"]
+
+    tl_pad = max((m.tl_d - 8) / 2, 0)
+    h, r = m.btn_h["regular"], m.btn_radius["regular"]
+    fh, fr = m.field_h["regular"], m.field_radius["regular"]
+    tbh = m.tb_btn_h
+    sk = (m.slider_knob_h - m.slider_track) / 2
+    # headerbar left padding puts the first traffic light tl_left from the window (or sidebar) edge
+    hb_left = max(m.tl_left - m.sidebar_inset - 1, 4) if m.sidebar_floating else max(m.tl_left - 1, 4)
+    sep_v = (m.menu_sep_h - 1) / 2
+    row_pad = m.menu_text_x - m.menu_row_inset
+    fw, cw, mw = _w(m.title_weight_bar), _w(m.control_weight), _w(m.menu_weight)
+
+    out.append(f"""
+/* ── type ─────────────────────────────────────────────────────────────── */
+window, popover, tooltip {{ font-family: "{m.font_family}", "SF Pro Text", "Inter", sans-serif; }}
+.title-1 {{ font-size: {px(m.type_scale["large_title"])}; font-weight: 700; }}
+.title-2 {{ font-size: {px(m.type_scale["title1"])}; font-weight: 700; }}
+.title-3 {{ font-size: {px(m.type_scale["title2"])}; font-weight: 700; }}
+.title-4 {{ font-size: {px(m.type_scale["title3"])}; font-weight: 700; }}
+.heading {{ font-weight: {_w(m.headline_weight)}; }}
+.caption, .caption-heading {{ font-size: {px(m.font_small)}; }}
+.dimmed, .dim-label {{ opacity: 1; color: var(--mak-label2); }}
+
+/* ── windows ──────────────────────────────────────────────────────────── */
+window.csd {{
+  border-radius: var(--window-radius); box-shadow: var(--mak-window-shadow);
+  outline: 0.5px solid var(--mak-window-border); outline-offset: -0.5px;
+}}
+window.csd:backdrop {{ box-shadow: var(--mak-window-shadow-inactive); }}
+window.csd.maximized, window.csd.fullscreen, window.csd.tiled, window.csd.tiled-top,
+window.csd.tiled-left, window.csd.tiled-right, window.csd.tiled-bottom {{ --window-radius: 0px; outline: none; }}
+window.csd.maximized, window.csd.fullscreen {{ box-shadow: none; }}
+window.dialog-window, window.messagedialog {{ --window-radius: {px(m.window_radius_sheet)}; }}
+
+/* ── titlebar / toolbar: no strip, items float as glass capsules ─────── */
+headerbar, toolbarview > .top-bar headerbar, headerbar.flat {{
+  min-height: {px(m.titlebar_h)}; background: transparent; box-shadow: none;
+  padding: 0 {px(max(m.tl_left - 1, 6))} 0 {px(hb_left)};
+}}
+toolbarview > .top-bar, toolbarview > .top-bar.raised, toolbarview > .bottom-bar.raised {{
+  background: transparent; box-shadow: none;
+}}
+toolbarview > .top-bar.raised headerbar {{ box-shadow: none; }}
+headerbar .title, headerbar windowtitle .title {{
+  font-size: {px(m.title_size)}; font-weight: {fw}; color: var(--mak-title);
+}}
+headerbar windowtitle .subtitle {{ font-size: {px(m.font_small)}; font-weight: {cw}; color: var(--mak-subtitle); }}
+headerbar:backdrop .title {{ color: var(--mak-label3); }}
+
+/* traffic lights: {px(m.tl_d)} circles, {px(m.tl_gap)} apart */
+windowcontrols {{ border-spacing: {px(m.tl_gap)}; margin: 0; }}
+windowcontrols > button, headerbar.default-decoration windowcontrols > button,
+headerbar windowcontrols > button {{
+  min-width: 0; min-height: 0; padding: 0; margin: 0; background: none; box-shadow: none; border-radius: 999px;
+}}
+windowcontrols > button > image, headerbar.default-decoration windowcontrols > button > image {{
+  -gtk-icon-size: 8px; padding: {px(tl_pad)}; border-radius: 999px; color: transparent;
+  box-shadow: inset 0 0 0 0.5px var(--mak-tl-border); transition: none;
+}}
+windowcontrols > button.close > image {{ background-color: var(--mak-tl-close); background-image: var(--mak-tl-close-img); }}
+windowcontrols > button.minimize > image {{ background-color: var(--mak-tl-min); background-image: var(--mak-tl-min-img); }}
+windowcontrols > button.maximize > image {{ background-color: var(--mak-tl-zoom); background-image: var(--mak-tl-zoom-img); }}
+windowcontrols:hover > button > image {{ color: rgba(0, 0, 0, 0.55); }}
+windowcontrols > button:active > image {{ filter: brightness(0.85); }}
+windowcontrols:backdrop:not(:hover) > button > image {{ background-color: var(--mak-tl-inactive); background-image: none; box-shadow: none; }}
+
+headerbar button, headerbar menubutton > button, headerbar splitbutton > button,
+headerbar splitbutton > menubutton > button, headerbar dropdown > button {{
+  min-height: {px(tbh)}; min-width: {px(m.tb_btn_minw)}; padding: 0 {px(m.tb_group_pad + 6)};
+  border-radius: 999px; color: var(--mak-tb-fg); font-weight: {cw};
+  {"background: var(--mak-tb-bg); box-shadow: var(--mak-tb-shadow);" if m.tb_capsule else "background: transparent; box-shadow: none;"}
+}}
+headerbar button.image-button, headerbar menubutton.image-button > button, headerbar button.flat.image-button {{ padding: 0; }}
+headerbar button:hover, headerbar menubutton > button:hover {{ background-image: linear-gradient(var(--mak-fill3), var(--mak-fill3)); }}
+headerbar button:active, headerbar menubutton > button:active {{ background-image: linear-gradient(var(--mak-fill2), var(--mak-fill2)); }}
+headerbar button:checked, headerbar menubutton > button:checked {{ background-image: linear-gradient(var(--mak-tb-sel), var(--mak-tb-sel)); }}
+headerbar button:disabled {{ opacity: 0.35; }}
+/* a linked group is one capsule: {px(m.tb_cell)} cells on a {px(m.tb_pitch)} pitch, {px(m.tb_group_pad)} padding */
+headerbar .linked:not(.vertical) {{
+  border-radius: 999px; padding: 0 {px(m.tb_group_pad)};
+  {"background: var(--mak-tb-bg); box-shadow: var(--mak-tb-shadow);" if m.tb_capsule else ""}
+}}
+headerbar .linked:not(.vertical) > button, headerbar .linked:not(.vertical) > menubutton > button,
+headerbar .linked:not(.vertical) > splitbutton > button {{
+  min-height: {px(m.tb_cell)}; min-width: {px(m.tb_cell)}; margin: {px((tbh - m.tb_cell) / 2)} {px((m.tb_pitch - m.tb_cell) / 2)};
+  box-shadow: none; background-color: transparent; border-radius: 999px;
+}}
+headerbar button.suggested-action {{ background: var(--accent-bg-color); color: var(--accent-fg-color); }}
+headerbar entry, headerbar searchentry, headerbar spinbutton {{
+  min-height: {px(tbh)}; border-radius: 999px; background: var(--mak-tb-bg); box-shadow: var(--mak-tb-shadow);
+  outline: none; padding: 0 12px;
+}}
+headerbar searchentry {{ min-width: {px(m.tb_search_w)}; }}
+headerbar > windowhandle > box > box.start > *, headerbar > windowhandle > box > box.end > * {{ margin: 0 {px(m.tb_spacing / 2)}; }}
+headerbar windowcontrols {{ margin: 0 {px(m.tb_spacing / 2)} 0 0; }}
+
+/* ── sidebars ─────────────────────────────────────────────────────────── */
+.sidebar-pane, .sidebar-pane:dir(ltr), .sidebar-pane:dir(rtl), .sidebar-pane.end:dir(ltr) {{
+  background-color: var(--mak-sidebar);
+  {("margin: %s; border-radius: %s; box-shadow: var(--mak-sidebar-shadow);" % (px(m.sidebar_inset), px(m.sidebar_radius)))
+   if m.sidebar_floating else "box-shadow: inset -1px 0 var(--mak-sidebar-border);"}
+}}
+.sidebar-pane:backdrop {{ background-color: var(--mak-sidebar); }}
+.sidebar-pane headerbar, .sidebar-pane toolbarview > .top-bar headerbar {{ background: transparent; }}
+.navigation-sidebar {{ background: transparent; padding: 0 {px(m.sidebar_row_inset)}; }}
+.navigation-sidebar > row, .navigation-sidebar > listview > row, placessidebar row, stacksidebar row {{
+  min-height: {px(m.sidebar_row_h)}; border-radius: {px(m.sidebar_row_radius)};
+  padding: 0 {px(m.sidebar_content_inset - m.sidebar_row_inset)}; margin: 0;
+  font-size: {px(m.sidebar_row_font)}; font-weight: {cw};
+}}
+.navigation-sidebar > row:hover {{ background-color: transparent; }}
+.navigation-sidebar > row:selected, .navigation-sidebar > row:selected:hover, .navigation-sidebar > listview > row:selected,
+placessidebar row:selected, stacksidebar row:selected {{ background-color: var(--mak-sidebar-sel); color: var(--mak-label); }}
+.navigation-sidebar > row image, placessidebar row image.sidebar-icon {{
+  -gtk-icon-size: {px(min(m.sidebar_icon - 4, 20))};
+  {"color: var(--accent-color);" if m.sidebar_icon_tinted else "color: var(--mak-label);"}
+}}
+.navigation-sidebar > row:selected image, placessidebar row:selected image.sidebar-icon {{ color: var(--accent-color); }}
+.navigation-sidebar .heading, .navigation-sidebar > row.header label, placessidebar .heading,
+.navigation-sidebar > row:not(.activatable) label.heading {{
+  font-size: {px(m.sidebar_header_size)}; font-weight: {_w(m.sidebar_header_weight)}; color: var(--mak-sidebar-header);
+}}
+
+/* ── buttons: flat fills, no border, Medium labels ───────────────────── */
+button {{
+  min-height: {px(h)}; padding: 0 {px(m.btn_pad["regular"] - 4)}; border-radius: {px(r)};
+  background-color: var(--mak-btn-bg); color: var(--mak-btn-fg); box-shadow: var(--mak-btn-shadow);
+  font-weight: {cw};
+}}
+button:hover {{ background-image: linear-gradient(var(--mak-fill3), var(--mak-fill3)); }}
+button:active {{ background-image: linear-gradient(var(--mak-btn-pressed), var(--mak-btn-pressed)); }}
+button:checked {{ background-color: var(--mak-btn-on); }}
+button:disabled {{ opacity: 0.45; }}
+button.flat, button.image-button.flat, menubutton.flat > button {{ background: transparent; box-shadow: none; }}
+button.flat:hover, menubutton.flat > button:hover {{ background-color: var(--mak-fill3); }}
+button.flat:checked, menubutton.flat > button:checked {{ background-color: var(--mak-btn-on); }}
+button.suggested-action, button.default, menubutton.suggested-action > button {{
+  background-color: var(--mak-btn-prominent); color: #ffffff;
+}}
+window:backdrop button.suggested-action {{ background-color: var(--mak-btn-on); color: var(--mak-btn-fg); }}
+button.destructive-action {{ background-color: var(--mak-btn-destructive-bg); color: var(--mak-btn-destructive-fg); }}
+button.pill {{ min-height: {px(m.btn_h["xlarge"])}; padding: 0 {px(m.btn_pad["xlarge"] + 8)}; border-radius: {px(m.btn_radius["xlarge"])}; }}
+button.circular {{ border-radius: 999px; min-width: {px(h)}; padding: 0; }}
+button.osd, button.opaque {{ border-radius: 999px; }}
+.linked:not(.vertical) > button, .linked:not(.vertical) > menubutton > button {{ border-radius: 0; }}
+.linked:not(.vertical) > :first-child, .linked:not(.vertical) > :first-child > button {{
+  border-top-left-radius: {px(r)}; border-bottom-left-radius: {px(r)};
+}}
+.linked:not(.vertical) > :last-child, .linked:not(.vertical) > :last-child > button {{
+  border-top-right-radius: {px(r)}; border-bottom-right-radius: {px(r)};
+}}
+dropdown > button, combobox > box > button.combo, menubutton:not(.flat) > button.popup {{ padding: 0 {px(m.btn_pad["small"])}; }}
+
+/* segmented controls: selected segment is solid accent */
+stackswitcher, toggle-group, .linked.segmented {{
+  background: var(--mak-seg-track); border-radius: {px(m.seg_radius)}; padding: 0; box-shadow: none; min-height: {px(m.seg_h)};
+}}
+stackswitcher > button, toggle-group > toggle {{
+  min-height: {px(m.seg_h)}; border-radius: {px(m.seg_radius)}; background: transparent; box-shadow: none; font-weight: {cw};
+}}
+stackswitcher > button:checked, toggle-group > toggle:checked {{ background: var(--mak-seg-sel); color: var(--mak-seg-sel-fg); }}
+toggle-group > separator {{ background: var(--mak-seg-sep); margin: {px((m.seg_h - 12) / 2)} 0; min-width: 1px; }}
+
+/* ── text fields ──────────────────────────────────────────────────────── */
+entry, spinbutton, passwordentry {{
+  min-height: {px(fh)}; border-radius: {px(fr)}; padding: 0 {px(m.field_pad)};
+  background-color: var(--mak-field-bg); box-shadow: 0 0 0 1px var(--mak-field-border);
+}}
+searchentry, entry.search {{
+  min-height: {px(m.search_h)}; border-radius: 999px; padding: 0 10px;
+  background-color: var(--mak-search-bg); box-shadow: 0 0 0 1px var(--mak-field-border);
+}}
+entry:focus-within, spinbutton:focus-within, searchentry:focus-within, passwordentry:focus-within {{
+  outline: {px(m.focus_w)} solid var(--mak-focus); outline-offset: 0;
+}}
+entry > text > placeholder, searchentry > text > placeholder {{ color: var(--mak-placeholder); }}
+entry > text > selection, textview > text > selection {{ background-color: color-mix(in srgb, var(--accent-bg-color) 30%, transparent); }}
+
+/* ── switches (pill knob), checks, radios ─────────────────────────────── */
+switch {{
+  min-width: {px(m.switch_w - 2 * m.knob_inset - m.knob_w)}; min-height: {px(m.knob)}; padding: {px(m.knob_inset)};
+  border-radius: 999px; border: none; background-color: var(--mak-switch-off); box-shadow: inset 0 0 1px var(--mak-check-border);
+}}
+switch:checked {{ background-color: var(--accent-bg-color); box-shadow: none; }}
+switch > slider {{
+  min-width: {px(m.knob_w)}; min-height: {px(m.knob)}; margin: 0; border-radius: 999px;
+  background: var(--mak-knob); box-shadow: var(--mak-knob-shadow);
+}}
+switch > image {{ opacity: 0; }}
+switch:disabled {{ opacity: 0.45; }}
+checkbutton > check, checkbutton > radio, treeview.view check, treeview.view radio {{
+  min-width: {px(m.check)}; min-height: {px(m.check)}; padding: 0; margin: 0 5px 0 0;
+  border-radius: {px(m.check_radius)}; -gtk-icon-size: {px(max(m.check - 4, 8))};
+  background-color: var(--mak-check-bg); box-shadow: inset 0 0 0 0.5px var(--mak-check-border);
+}}
+checkbutton > radio, treeview.view radio {{ border-radius: 999px; }}
+checkbutton > check:checked, checkbutton > radio:checked, checkbutton > check:indeterminate,
+treeview.view check:checked, treeview.view radio:checked {{
+  background-color: var(--accent-bg-color); color: #ffffff; box-shadow: none;
+}}
+
+/* ── sliders (pill knob) / progress ───────────────────────────────────── */
+scale > trough {{ min-height: {px(m.slider_track)}; border-radius: 999px; background-color: var(--mak-slider-track); }}
+scale.vertical > trough {{ min-width: {px(m.slider_track)}; }}
+scale > trough > highlight {{ border-radius: 999px; background-color: var(--accent-bg-color); }}
+scale > trough > slider {{
+  min-width: {px(m.slider_knob_w)}; min-height: {px(m.slider_knob_h)}; margin: {px(-sk)} {px(-m.slider_knob_w / 2)};
+  border-radius: 999px; background: var(--mak-knob); box-shadow: var(--mak-knob-shadow);
+}}
+scale.vertical > trough > slider {{
+  min-width: {px(m.slider_knob_h)}; min-height: {px(m.slider_knob_w)}; margin: {px(-m.slider_knob_w / 2)} {px(-sk)};
+}}
+progressbar > trough, levelbar > trough {{ min-height: {px(m.progress_h)}; border-radius: 999px; background-color: var(--mak-slider-track); }}
+progressbar > trough > progress {{ min-height: {px(m.progress_h)}; border-radius: 999px; background-color: var(--accent-bg-color); }}
+
+/* ── menus & popovers ─────────────────────────────────────────────────── */
+popover.menu > contents, popover.menu.background > contents {{
+  border-radius: {px(m.menu_radius)}; padding: {px(m.menu_pad_v)} {px(m.menu_row_inset)};
+  background-color: var(--mak-menu-bg); box-shadow: var(--mak-menu-shadow), inset 0 0 0 0.5px var(--mak-menu-highlight);
+}}
+popover.menu > arrow {{ background: none; border: none; box-shadow: none; }}
+popover.menu modelbutton, popover.menu .menu-item {{
+  min-height: {px(m.menu_row_h)}; padding: 0 {px(row_pad)}; border-radius: {px(m.menu_row_radius)};
+  font-size: {px(m.menu_font)}; font-weight: {mw}; letter-spacing: -0.2px;
+}}
+popover.menu modelbutton:hover, popover.menu modelbutton:selected, popover.menu modelbutton:focus {{
+  background-color: var(--mak-menu-sel); color: #ffffff;
+}}
+popover.menu modelbutton:hover accelerator, popover.menu modelbutton:selected accelerator {{ color: rgba(255,255,255,0.8); }}
+popover.menu modelbutton accelerator {{ color: var(--mak-menu-shortcut); font-weight: 400; }}
+popover.menu modelbutton:checked:not(:hover) {{ background-color: var(--mak-menu-submenu); }}
+popover.menu separator {{ margin: {px(sep_v)} {px(row_pad)}; background-color: var(--mak-menu-sep); min-height: 1px; }}
+popover.menu .title, popover.menu label.title {{ font-size: 10px; font-weight: 700; color: var(--mak-menu-header); }}
+popover > contents {{
+  border-radius: {px(m.popover_radius)}; background-color: var(--mak-popover-bg);
+  box-shadow: var(--mak-popover-shadow), inset 0 0 0 0.5px var(--mak-menu-highlight);
+}}
+popover > arrow {{ background-color: var(--mak-popover-bg); }}
+popover.menu listview > row, popover.menu list > row, dropdown popover listview > row, combobox popover listview > row {{
+  min-height: {px(m.menu_row_h)}; border-radius: {px(m.menu_row_radius)}; padding: 0 {px(row_pad - 4)};
+}}
+dropdown popover listview > row:selected, dropdown popover listview > row:hover, popover.menu listview > row:hover {{
+  background-color: var(--mak-menu-sel); color: #ffffff;
+}}
+
+/* ── dialogs / alerts ─────────────────────────────────────────────────── */
+dialog.floating sheet, dialog-host > dialog.floating > sheet {{ border-radius: {px(m.dialog_radius)}; }}
+dialog.alert.floating sheet, window.dialog-window.alert {{
+  border-radius: {px(m.alert_radius)}; min-width: {px(m.alert_w)}; box-shadow: var(--mak-alert-shadow);
+}}
+dialog.alert .message-area {{ padding: {px(m.alert_pad + 4)} {px(m.alert_pad + 6)} {px(m.alert_pad)}; border-spacing: 10px; }}
+dialog.alert .message-area .title-2, dialog.alert .message-area .heading {{ font-size: 13px; font-weight: 700; }}
+dialog.alert .message-area .body {{ font-size: 13px; }}
+dialog.alert .response-area {{ padding: 0 {px(m.alert_pad)} {px(m.alert_pad)}; border-spacing: {px(m.alert_btn_gap)}; }}
+dialog.alert .response-area > button {{
+  min-height: {px(m.alert_btn_h)}; border-radius: {px(m.alert_btn_radius)}; margin: 0;
+  background-color: var(--mak-alert-cancel-bg); color: var(--mak-alert-cancel-fg); box-shadow: none; font-weight: {cw};
+}}
+dialog.alert .response-area > button.suggested {{ background-color: var(--mak-alert-preferred); color: #ffffff; }}
+dialog.alert .response-area > button.destructive {{ background-color: var(--mak-btn-destructive-bg); color: var(--mak-btn-destructive-fg); }}
+dialog.alert .response-area separator {{ min-width: 0; min-height: 0; background: none; }}
+
+/* ── forms / lists / cards ────────────────────────────────────────────── */
+list.boxed-list, list.content, preferencesgroup list.boxed-list {{
+  border-radius: {px(m.group_radius)}; background-color: var(--mak-group-bg); box-shadow: inset 0 0 0 0.5px var(--mak-group-border);
+}}
+.boxed-list-separate > row {{ border-radius: {px(m.group_radius)}; background-color: var(--mak-group-bg); }}
+list.boxed-list > row, list.content > row {{ min-height: {px(m.form_row_h)}; background: transparent; }}
+list.boxed-list > row:first-child {{ border-top-left-radius: {px(m.group_radius)}; border-top-right-radius: {px(m.group_radius)}; }}
+list.boxed-list > row:last-child {{ border-bottom-left-radius: {px(m.group_radius)}; border-bottom-right-radius: {px(m.group_radius)}; }}
+list.boxed-list > row:not(:last-child), list.content > row:not(:last-child) {{ border-bottom: none; box-shadow: none; }}
+list.boxed-list > separator, list.content > separator {{ margin: 0 {px(m.form_sep_inset)}; background-color: var(--mak-form-sep); }}
+list.boxed-list > row.activatable:hover {{ background-color: var(--mak-fill3); }}
+preferencesgroup > box > box.header .heading, preferencesgroup .title {{ font-size: 13px; font-weight: 700; }}
+.card, button.card {{ border-radius: {px(m.group_radius)}; background-color: var(--mak-group-bg); box-shadow: inset 0 0 0 0.5px var(--mak-group-border); }}
+listview > row, columnview > listview > row, list > row, gridview > child {{ border-radius: {px(m.list_sel_radius)}; }}
+columnview > listview > row:selected, listview > row:selected, gridview > child:selected, treeview.view:selected {{
+  background-color: var(--accent-bg-color); color: #ffffff;
+}}
+columnview > listview > row:selected:backdrop, listview > row:selected:backdrop, gridview > child:selected:backdrop {{
+  background-color: var(--mak-sel-unfocused); color: inherit;
+}}
+columnview > listview > row {{ min-height: {px(m.list_row_h)}; }}
+columnview > header > button {{
+  min-height: 28px; background: transparent; box-shadow: none; border-radius: 0; font-weight: {cw}; color: var(--mak-label2);
+}}
+
+/* ── tabs ─────────────────────────────────────────────────────────────── */
+tabbar .box {{ background: transparent; box-shadow: none; padding: 4px 8px; }}
+tabbar tab {{ min-height: 28px; border-radius: 999px; margin: 0 2px; }}
+tabbar tab:selected {{ background-color: var(--mak-tb-bg); box-shadow: var(--mak-tb-shadow); }}
+tabbar tab:hover:not(:selected) {{ background-color: var(--mak-fill3); }}
+
+/* ── tooltips / scrollbars / misc ─────────────────────────────────────── */
+tooltip.background, tooltip {{
+  border-radius: {px(m.tooltip_radius)}; background-color: var(--mak-tooltip-bg); color: var(--mak-tooltip-fg);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2), 0 0 0 0.5px rgba(0,0,0,0.1);
+}}
+tooltip > box {{ padding: {px(m.tooltip_pad_v)} {px(m.tooltip_pad)}; }}
+tooltip label {{ font-size: {px(m.tooltip_font)}; font-weight: {cw}; }}
+scrollbar > range > trough {{ background: transparent; }}
+scrollbar > range > trough > slider {{
+  min-width: {px(m.scroll_w)}; min-height: {px(m.scroll_w)}; border-radius: 999px;
+  background-color: var(--mak-scroll-thumb); border: 3px solid transparent; margin: -3px;
+}}
+scrollbar.overlay-indicator:not(.hovering) > range > trough > slider {{ min-width: 3px; min-height: 3px; }}
+banner > revealer > widget {{ background-color: var(--mak-fill3); }}
+toast {{ border-radius: 999px; }}
+.osd.toolbar, .osd > .toolbar {{ border-radius: 999px; }}
+""")
+    return "".join(out)

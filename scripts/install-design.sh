@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Install the mak shell extension together with the design engine (Tahoe / Golden Gate).
+#
+#   scripts/install-design.sh            install for the current user
+#   scripts/install-design.sh --remove   remove the autostart entry and restore any session backup
+#
+# Respects XDG_CONFIG_HOME / XDG_DATA_HOME, so it can be pointed at a test sandbox.
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+CONF="${XDG_CONFIG_HOME:-$HOME/.config}"
+EXT="$DATA/gnome-shell/extensions/mak@local"
+AUTOSTART="$CONF/autostart/mak-design.desktop"
+
+if [[ "${1:-}" == "--remove" ]]; then
+    rm -f "$AUTOSTART"
+    PYTHONPATH="$EXT/design" python3 -m makdesign restore || true
+    echo "mak design engine removed from autostart"
+    exit 0
+fi
+
+mkdir -p "$EXT" "$CONF/autostart"
+rsync -a --delete --exclude 'schemas/gschemas.compiled' --exclude '/design/' \
+    "$DIR/mak-extension/" "$EXT/"
+glib-compile-schemas --strict "$EXT/schemas"
+# The settings app and gsettings read the global user schema dir: keep that copy in step too.
+mkdir -p "$DATA/glib-2.0/schemas"
+cp "$EXT/schemas/org.gnome.shell.extensions.mak.gschema.xml" "$DATA/glib-2.0/schemas/"
+glib-compile-schemas "$DATA/glib-2.0/schemas"
+
+# The design engine ships inside the extension so the two always match.
+mkdir -p "$EXT/design"
+rsync -a --delete --exclude '__pycache__' "$DIR/mak-design/makdesign" "$DIR/mak-design/tokens" "$EXT/design/"
+
+cat > "$AUTOSTART" <<EOF
+[Desktop Entry]
+Type=Application
+Name=mak design engine
+Comment=Applies the Tahoe / Golden Gate design to GTK, libadwaita and the shell for this GNOME session; restores the previous look at logout
+Exec=env PYTHONPATH=$EXT/design python3 -m makdesign session
+OnlyShowIn=GNOME;
+X-GNOME-AutoRestart=false
+NoDisplay=true
+EOF
+
+echo "installed: $EXT (+ design engine), autostart: $AUTOSTART"

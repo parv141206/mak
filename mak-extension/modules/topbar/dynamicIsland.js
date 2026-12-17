@@ -542,7 +542,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // ── 1. COLLAPSED NOTCH (Normal State) ───────────────────────────
             this._collapsedBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-island-compact-box',
                 width: COLLAPSED_WIDTH,
                 height: COLLAPSED_HEIGHT,
@@ -564,7 +564,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // Active Media Row (waveform + song title)
             this._collapsedMediaBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-collapsed-media',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_align: Clutter.ActorAlign.CENTER,
@@ -573,7 +573,7 @@ export const DynamicIsland = GObject.registerClass(
             });
 
             this._waveBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-island-wave-box',
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -600,7 +600,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // ── Active Live Screen Recording Capsule (Pulsing Red Dot + Timer + Stop Button) ──
             this._collapsedRecordingBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-collapsed-recording',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_align: Clutter.ActorAlign.CENTER,
@@ -651,7 +651,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // ── 2. HUD ROW (Volume / Brightness) ───────────────────────────
             this._hudBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-island-hud-box',
                 width: HUD_WIDTH,
                 height: HUD_HEIGHT,
@@ -670,7 +670,7 @@ export const DynamicIsland = GObject.registerClass(
             this._hudBox.add_child(this._hudIcon);
 
             const progressTrack = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-island-hud-track',
                 x_expand: true,
                 y_align: Clutter.ActorAlign.CENTER,
@@ -692,7 +692,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // ── 3. EXPANDED MULTI-PANE NOTCH CARD ──────────────────────────
             this._expandedBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-island-expanded-box',
                 width: EXPANDED_WIDTH,
                 height: EXPANDED_HEIGHT,
@@ -706,7 +706,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // Top Header: Perfectly Symmetric Left (104px) | Center Lens | Right (104px)
             const headerRow = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-header-row',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_expand: true,
@@ -714,7 +714,7 @@ export const DynamicIsland = GObject.registerClass(
             });
 
             const tabsBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-tabs-box',
                 y_align: Clutter.ActorAlign.CENTER,
                 width: 104,
@@ -745,7 +745,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // Center Spacer and Camera Lens
             const headerCenter = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 x_expand: true,
                 x_align: Clutter.ActorAlign.CENTER,
                 y_align: Clutter.ActorAlign.CENTER,
@@ -756,7 +756,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // Right Action Box: symmetrically sized at 104px to keep camera lens dead center
             const actionBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 y_align: Clutter.ActorAlign.CENTER,
                 x_align: Clutter.ActorAlign.END,
                 width: 104,
@@ -788,7 +788,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // Main 3-Column Content View (Nook tab)
             const contentRow = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-content-row',
                 x_expand: true,
                 y_expand: true,
@@ -798,7 +798,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // ── Column 1: Music Player Card (Left 50%) ──
             const musicCol = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-col-music',
                 width: 272,
                 x_expand: true,
@@ -822,7 +822,7 @@ export const DynamicIsland = GObject.registerClass(
             musicCol.add_child(this._coverBox);
 
             const metaCol = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-notch-music-meta',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_expand: true,
@@ -852,7 +852,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // Controls with direct DBus and targeted playerctl execution
             const controlsBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-island-controls-box',
                 y_align: Clutter.ActorAlign.CENTER,
                 reactive: true,
@@ -909,7 +909,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // ── Column 2: Calendar & Schedule Strip (Right 50%) ──
             const calCol = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-notch-col-calendar',
                 width: 272,
                 x_expand: true,
@@ -918,7 +918,7 @@ export const DynamicIsland = GObject.registerClass(
             });
 
             const calTopRow = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-cal-top-row',
                 x_expand: true,
                 x_align: Clutter.ActorAlign.FILL,
@@ -934,7 +934,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // 7 Days Strip
             this._calStripBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-cal-strip-box',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_expand: true,
@@ -944,7 +944,7 @@ export const DynamicIsland = GObject.registerClass(
             this._calDayWidgets = [];
             for (let i = 0; i < 7; i++) {
                 const dayBox = new St.BoxLayout({
-                    vertical: true,
+                    orientation: Clutter.Orientation.VERTICAL,
                     style_class: 'mak-notch-cal-day-cell',
                     x_expand: true,
                     x_align: Clutter.ActorAlign.CENTER,
@@ -991,7 +991,7 @@ export const DynamicIsland = GObject.registerClass(
 
         _createCameraLens() {
             const cluster = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-camera-cluster',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_align: Clutter.ActorAlign.CENTER,
@@ -1056,7 +1056,7 @@ export const DynamicIsland = GObject.registerClass(
 
         _buildTrayContentRow() {
             this._trayContentRow = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-tray-row',
                 x_expand: true,
                 y_expand: true,
@@ -1079,7 +1079,7 @@ export const DynamicIsland = GObject.registerClass(
 
             if (this._stashedFiles.length === 0) {
                 const emptyBox = new St.BoxLayout({
-                    vertical: false,
+                    orientation: Clutter.Orientation.HORIZONTAL,
                     style_class: 'mak-notch-shelf-empty-box',
                     x_expand: true,
                     y_align: Clutter.ActorAlign.CENTER,
@@ -1096,7 +1096,7 @@ export const DynamicIsland = GObject.registerClass(
                 emptyBox.add_child(emptyIcon);
 
                 const emptyTextCol = new St.BoxLayout({
-                    vertical: true,
+                    orientation: Clutter.Orientation.VERTICAL,
                     y_align: Clutter.ActorAlign.CENTER,
                     style_class: 'mak-notch-shelf-empty-text-col',
                     x_expand: true,
@@ -1137,7 +1137,7 @@ export const DynamicIsland = GObject.registerClass(
                 });
 
                 const filesRow = new St.BoxLayout({
-                    vertical: false,
+                    orientation: Clutter.Orientation.HORIZONTAL,
                     style_class: 'mak-notch-shelf-files-row',
                     y_align: Clutter.ActorAlign.CENTER,
                 });
@@ -1145,7 +1145,7 @@ export const DynamicIsland = GObject.registerClass(
                 for (let i = 0; i < this._stashedFiles.length; i++) {
                     const file = this._stashedFiles[i];
                     const chip = new St.BoxLayout({
-                        vertical: false,
+                        orientation: Clutter.Orientation.HORIZONTAL,
                         style_class: 'mak-notch-file-chip',
                         reactive: true,
                         can_focus: true,
@@ -1172,7 +1172,7 @@ export const DynamicIsland = GObject.registerClass(
                     chip.add_child(icon);
 
                     const metaCol = new St.BoxLayout({
-                        vertical: true,
+                        orientation: Clutter.Orientation.VERTICAL,
                         style_class: 'mak-notch-file-meta',
                         x_expand: true,
                         y_align: Clutter.ActorAlign.CENTER,
@@ -1290,7 +1290,7 @@ export const DynamicIsland = GObject.registerClass(
                 this._trayContentRow.add_child(filesScroll);
 
                 const toolbar = new St.BoxLayout({
-                    vertical: true,
+                    orientation: Clutter.Orientation.VERTICAL,
                     style_class: 'mak-notch-shelf-side-toolbar',
                     y_align: Clutter.ActorAlign.CENTER,
                     x_align: Clutter.ActorAlign.CENTER,
@@ -1703,7 +1703,7 @@ export const DynamicIsland = GObject.registerClass(
 
         _buildNotificationBox() {
             this._notificationBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-island-notification-box',
                 width: EXPANDED_WIDTH,
                 height: EXPANDED_HEIGHT,
@@ -1740,7 +1740,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // Center: App title, time, headline, and message body
             const textCol = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-notch-notif-text-col',
                 x_expand: true,
                 y_align: Clutter.ActorAlign.CENTER,
@@ -1748,7 +1748,7 @@ export const DynamicIsland = GObject.registerClass(
             });
 
             const metaRow = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notch-notif-header-row',
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -1796,7 +1796,7 @@ export const DynamicIsland = GObject.registerClass(
 
             // Right: Clean rounded Apple-style capsule action buttons
             const actionsCol = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-notch-notif-action-col',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_align: Clutter.ActorAlign.END,
