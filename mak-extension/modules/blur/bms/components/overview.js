@@ -1,5 +1,6 @@
 import Meta from 'gi://Meta';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 
 import { WorkspaceAnimationController } from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
 const wac_proto = WorkspaceAnimationController.prototype;
@@ -21,6 +22,10 @@ export const OverviewBlur = class OverviewBlur {
         this.overview_background_managers = [];
         this.overview_background_group = new Meta.BackgroundGroup(
             { name: 'bms-overview-backgroundgroup' }
+        );
+        this.sharp_background_managers = [];
+        this.sharp_background_group = new Meta.BackgroundGroup(
+            { name: 'bms-overview-sharp-backgroundgroup' }
         );
         this.animation_background_managers = [];
         this.animation_background_group = new Meta.BackgroundGroup(
@@ -184,16 +189,26 @@ export const OverviewBlur = class OverviewBlur {
                 this.animation_background_group, 'bms-animation-blurred-widget'
             );
         }
+        // sharp wallpaper under the blurred one, so the overview fades from the
+        // plain wallpaper to the blurred one instead of from a black backdrop
+        for (let i = 0; i < Main.layoutManager.monitors.length; i++)
+            this.sharp_background_managers.push(new Background.BackgroundManager({
+                container: this.sharp_background_group, monitorIndex: i, vignette: false,
+            }));
         // add the container widget for the overview only to the overview group
         Main.layoutManager.overviewGroup.insert_child_at_index(this.overview_background_group, 0);
+        Main.layoutManager.overviewGroup.insert_child_at_index(this.sharp_background_group, 0);
         // make sure it stays below
         this._reordering_overview = false;
         this.connections.connect(Main.layoutManager.overviewGroup, "child-added", (_, child) => {
-            if (child !== this.overview_background_group && !this._reordering_overview) {
+            if (child !== this.overview_background_group && child !== this.sharp_background_group && !this._reordering_overview) {
                 this._reordering_overview = true;
                 if (this.overview_background_group.get_parent())
                     Main.layoutManager.overviewGroup.remove_child(this.overview_background_group);
                 Main.layoutManager.overviewGroup.insert_child_at_index(this.overview_background_group, 0);
+                if (this.sharp_background_group.get_parent())
+                    Main.layoutManager.overviewGroup.remove_child(this.sharp_background_group);
+                Main.layoutManager.overviewGroup.insert_child_at_index(this.sharp_background_group, 0);
                 this._reordering_overview = false;
             }
         });
@@ -214,6 +229,11 @@ export const OverviewBlur = class OverviewBlur {
 
     remove_background_actors() {
         this.overview_background_group.remove_all_children();
+        this.sharp_background_managers.forEach(m => m.destroy());
+        this.sharp_background_managers = [];
+        this.sharp_background_group.remove_all_children();
+        if (this.sharp_background_group.get_parent())
+            Main.layoutManager.overviewGroup.remove_child(this.sharp_background_group);
         this.animation_background_group.remove_all_children();
 
         this.connections.disconnect_all_for(Main.layoutManager.overviewGroup);
