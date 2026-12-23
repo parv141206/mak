@@ -242,6 +242,9 @@ export class ApplicationManager {
             return this._isProfileEnabled('desktop-menu') ? 'desktop-menu' : null;
         if (!this._isProfileEnabled('application'))
             return null;
+        // The design engine's translucent sidebars only need glass under GTK 4 windows.
+        if (this.windowFilter && !this.windowFilter(metaWindow))
+            return null;
         // "Apply to all windows" skips the whitelist but still only covers normal
         // and dialog windows, and still honours the blacklist.
         if (this._settings.get_boolean('application-glass-all-windows') || this._isChromeWindow(metaWindow)) {
@@ -269,6 +272,11 @@ export class ApplicationManager {
         for (const state of this._states.values())
             this._cleanupState(state);
         this._states.clear();
+    }
+
+    setWindowFilter(filter) {
+        this.windowFilter = filter;
+        this._syncWhitelist();
     }
 
     _syncWhitelist() {

@@ -733,6 +733,11 @@
       <description>Save clipboard items across sessions.</description>
     </key>
 
+    <key type="b" name="topbar-stats">
+      <default>true</default>
+      <summary>Show system stats in the menu bar</summary>
+      <description>A compact CPU, memory and temperature readout; its menu shows network, swap, disk, load and uptime.</description>
+    </key>
     <key type="b" name="topbar-caffeine">
       <default>true</default>
       <summary>Enable Caffeine Keep-Awake</summary>
@@ -1462,8 +1467,14 @@
       <description>System-wide macOS accent color.</description>
     </key>
 
+    <key type="b" name="design-window-glass">
+      <default>false</default>
+      <summary>Translucent window sidebars</summary>
+      <description>GTK 4 sidebars show a live blur of whatever is behind the window, as on macOS.</description>
+    </key>
+
     <key type="s" name="chromium-topbar-accent">
-      <default>'default'</default>
+      <default>'accent'</default>
       <summary>Chromium Browser Topbar Accent</summary>
       <description>Custom accent theme color for Chrome, Brave, and Chromium top bars while preserving macOS traffic lights.</description>
     </key>
@@ -1794,10 +1805,10 @@
   
     <!-- ── mak-design engine: which macOS to replicate ───────────────────── -->
     <key type="s" name="design-version">
-      <choices><choice value="tahoe"/><choice value="goldengate"/></choices>
+      <choices><choice value="tahoe"/><choice value="goldengate"/><choice value="mojave"/></choices>
       <default>'tahoe'</default>
       <summary>macOS version</summary>
-      <description>Which macOS design mak replicates across GTK 3/4, libadwaita, Flatpak, Electron, Qt and the shell: tahoe (macOS 26) or goldengate (macOS 27).</description>
+      <description>Which macOS design mak replicates across GTK 3/4, libadwaita, Flatpak, Electron, Qt and the shell: tahoe (macOS 26), goldengate (macOS 27) or mojave (macOS 10.14).</description>
     </key>
     <key type="s" name="design-appearance">
       <choices><choice value="light"/><choice value="dark"/><choice value="auto"/></choices>
@@ -1810,6 +1821,12 @@
       <default>0.0</default>
       <summary>Liquid Glass: clear to tinted</summary>
       <description>0 keeps glass clear, 1 makes it tinted and more opaque (the macOS 27 Appearance slider).</description>
+    </key>
+    <key name="design-toolbar-size" type="s">
+      <choices><choice value="compact"/><choice value="regular"/></choices>
+      <default>'compact'</default>
+      <summary>Toolbar size</summary>
+      <description>compact: the 40pt macOS compact toolbar. regular: the 52pt unified toolbar.</description>
     </key>
     <key type="s" name="design-sidebar-size">
       <choices><choice value="small"/><choice value="medium"/><choice value="large"/></choices>
@@ -1827,6 +1844,11 @@
       <default>true</default>
       <summary>Use the mak-design engine</summary>
       <description>Generate GTK, shell and app themes from Apple's macOS UI kit tokens instead of the legacy theme packs.</description>
+    </key>
+    <key type="b" name="design-shell-glass">
+      <default>true</default>
+      <summary>Liquid Glass on shell surfaces</summary>
+      <description>Blur and lens the backdrop of every shell menu, popup, banner, HUD, switcher and dialog with one shared glass material. Off: the same surfaces use the solid material.</description>
     </key>
   </schema>
 </schemalist>

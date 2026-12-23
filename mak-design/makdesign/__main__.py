@@ -39,9 +39,9 @@ def session():
                     A.apply()
                 except Exception as e:  # keep the session alive
                     print("mak-design: apply failed:", e, file=sys.stderr)
-    threading.Thread(target=watch, args=(mon, ("design-version", "design-appearance", "design-glass-tint",
+    threading.Thread(target=watch, args=(mon, ("design-version", "corners-enabled", "design-appearance", "design-glass-tint",
                                                  "design-font-scale", "design-sidebar-size",
-                                                 "chromium-topbar-accent")), daemon=True).start()
+                                                 "chromium-topbar-accent", "design-toolbar-size", "design-shell-glass", "design-window-glass")), daemon=True).start()
     threading.Thread(target=watch, args=(acc, None), daemon=True).start()
     # The menu-bar text colour follows the wallpaper (and the dark wallpaper variant).
     bg = subprocess.Popen(["gsettings", "monitor", "org.gnome.desktop.background"], stdout=subprocess.PIPE, text=True)
@@ -83,7 +83,7 @@ def main(argv):
         print("restored" if A.restore() else "nothing to restore")
     elif cmd == "emit":
         if len(argv) < 4:
-            print("usage: emit gtk4|gtk3|shell <tahoe|goldengate> [light|dark]")
+            print("usage: emit gtk4|gtk3|shell <tahoe|goldengate|mojave> [light|dark]")
             return 2
         kind, version = argv[2], argv[3]
         if kind == "gtk4":

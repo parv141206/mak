@@ -41,12 +41,21 @@ def _sel(suffix="", state="", parent_state=""):
     return ", ".join(out)
 
 
+def _tl_margin(m):
+    """GtkHeaderBar (GTK 3) already spaces its title buttons 6px apart; GTK 3 margins are
+    whole pixels, so split the remainder unevenly (left floor, right ceil) to land on the gap."""
+    extra = max(m.tl_gap - 6, 0)
+    left = int(extra // 2)
+    right = int(round(extra - left))
+    return f"margin: 0 {right}px 0 {left}px;"
+
+
 def _tb(m):
     c = C.css
     px = lambda v: f"{float(v):g}px"
     return f"""
 {_sel()} {{
-  min-width: {px(m.tl_d)}; min-height: {px(m.tl_d)}; padding: 0; margin: 0 {px(m.tl_gap / 2)};
+  min-width: {px(m.tl_d)}; min-height: {px(m.tl_d)}; padding: 0; {_tl_margin(m)}
   border-radius: 999px; border: none; color: transparent; -gtk-icon-shadow: none;
   box-shadow: inset 0 0 0 0.5px {c(m.tl_border)}; background-image: none;
 }}
@@ -109,30 +118,31 @@ def _css(m):
 window, .background {{ font-family: "{m.font_family}", "SF Pro Text", sans-serif; }}
 
 /* windows */
-decoration {{ border-radius: {px(m.window_radius)}; box-shadow: {m.window_shadow}; }}
-decoration:backdrop {{ box-shadow: {m.window_shadow_inactive}; }}
-.maximized decoration, .fullscreen decoration, .tiled decoration, .tiled-top decoration,
-.tiled-left decoration, .tiled-right decoration, .tiled-bottom decoration {{ border-radius: 0; }}
+decoration {{ border-radius: {px(m.window_radius)}; box-shadow: {CSD_SHADOW}; }}
+/* Same shadow extents in both states: the window corner effect clips the CSD shadow and
+   draws its own, so only the size matters, and a size change on focus makes GTK
+   reallocate the whole buffer (a frame of half-drawn window on every app switch). */
+decoration:backdrop {{ box-shadow: {CSD_SHADOW}; }}
+.fullscreen decoration {{ border-radius: 0; }}
 window.csd.background, window.csd > .background {{ border-radius: 0 0 {px(m.window_radius)} {px(m.window_radius)}; }}
 window.csd.background:not(.titlebar) > menubar, window.csd > menubar {{ border-radius: 0; }}
-.maximized window.csd.background, window.csd.maximized.background {{ border-radius: 0; }}
 
 /* titlebar */
 headerbar, .titlebar:not(headerbar) {{
-  min-height: {px(m.titlebar_h - 8)}; padding: 4px {px(max(m.tl_left - tl_pad - 4, 6))};
+  min-height: {px(m.tb_btn_h)}; border-width: 0; padding: {px((m.titlebar_h - m.tb_btn_h - 4) / 2)} {px(max(round(m.tl_left) - int(max(m.tl_gap - 6, 0) // 2), 6))};
   background: {c(m.window_bg)}; border: none; box-shadow: none;
   border-radius: {px(m.window_radius)} {px(m.window_radius)} 0 0;
 }}
 headerbar:backdrop {{ background: {c(m.window_bg_inactive)}; }}
-.maximized headerbar, .tiled headerbar {{ border-radius: 0; }}
+.fullscreen headerbar {{ border-radius: 0; }}
 headerbar .title {{ font-size: {px(m.title_size)}; font-weight: {m.title_weight_bar}; }}
 headerbar .subtitle {{ font-size: {px(m.font_small)}; color: {c(m.label2)}; }}
 
 {_tb(m)}
 
 headerbar button:not(.titlebutton), headerbar .linked > button:not(.titlebutton) {{
-  min-height: {px(tbh - 8)}; min-width: {px(tbh - 8)}; padding: 4px {px(max((tbh - m.tb_icon) / 2 - 6, 4))};
-  border-radius: 999px; border: none; color: {c(m.label)};
+  min-height: 16px; min-width: 16px; padding: {px((tbh - 16) / 2)};
+  margin-top: 2px; margin-bottom: 2px; border-radius: 999px; border: none; color: {c(m.label)};
   {f"background: {c(m.tb_bg)}; box-shadow: {tb_shadow};" if m.tb_capsule else "background: transparent; box-shadow: none;"}
 }}
 headerbar .linked:not(.vertical) > button:not(.titlebutton) {{ border-radius: 0; box-shadow: none; }}
@@ -251,9 +261,18 @@ scrollbar slider {{ min-width: {px(m.scroll_w)}; min-height: {px(m.scroll_w)}; b
 """
 
 
+# The visible window shadow is drawn by mak's window-corner effect (from the same tokens),
+# which clips away whatever the client draws outside the rounded frame. The CSD shadow
+# therefore only sizes the buffer and the resize border: keep it small (a 100px CPU blur
+# per frame made every redraw and resize slow) and identical in every state.
+CSD_SHADOW = "0 2px 10px rgba(0,0,0,0.3), 0 0 0 1px rgba(0,0,0,0.1)"
+# macOS dark windows: a near-black outer hairline (the light inner one is the outline).
+CSD_SHADOW_DARK = "0 2px 10px rgba(0,0,0,0.3), 0 0 0 1px rgba(0,0,0,0.6)"
+
+
 def write_theme(version, themes_dir, prefs=None):
     """Write ~/.themes/Mak-<Version>/ and return its name."""
-    name = "Mak-" + {"tahoe": "Tahoe", "goldengate": "GoldenGate"}[version]
+    name = "Mak-" + {"tahoe": "Tahoe", "goldengate": "GoldenGate", "mojave": "Mojave"}.get(version, "Tahoe")
     root = os.path.join(themes_dir, name)
     gtk3 = os.path.join(root, "gtk-3.0")
     os.makedirs(gtk3, exist_ok=True)

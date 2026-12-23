@@ -19,12 +19,31 @@ TOKENS_DIR = os.path.join(os.path.dirname(HERE), "tokens")
 VERSIONS = {
     "tahoe": {"label": "macOS Tahoe", "macos": "26"},
     "goldengate": {"label": "macOS Golden Gate", "macos": "27"},
+    "mojave": {"label": "macOS Mojave", "macos": "10.14"},
 }
 SIZES = ("mini", "small", "regular", "large", "xlarge")
 GNOME_ACCENTS = ("blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate")
 APPLE_FOR_GNOME = {"blue": "blue", "teal": "teal", "green": "green", "yellow": "yellow", "orange": "orange",
                    "red": "red", "pink": "pink", "purple": "purple", "slate": "gray"}
 _cache = {}
+
+
+def _merge(base, over):
+    """Deep-merge `over` into a copy of `base`. A plain key in `over` replaces the base's
+    per-appearance spellings of it too (k_light / k_dark), so overrides always win."""
+    out = dict(base)
+    for k, v in over.items():
+        if k.startswith("_"):
+            continue
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+        if not (k.endswith("_light") or k.endswith("_dark")):
+            for suf in ("_light", "_dark"):
+                if k + suf not in over:
+                    out.pop(k + suf, None)
+    return out
 
 
 def load_raw(version):
@@ -34,6 +53,8 @@ def load_raw(version):
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
+        if data.get("_base"):
+            data = _merge(load_raw(data["_base"]), data)
         _cache[version] = data
     return _cache[version]
 
@@ -226,7 +247,7 @@ def resolve(version, mode, prefs=None):
     m.window_shadow_inactive = t.shadow("window.shadow_inactive", None) or (
         "0 10px 36px rgba(0,0,0,%s), %s" % ("0.4" if dark else "0.16",
                                              "0 0 0 1px rgba(0,0,0,0.7)" if dark else "0 0 1px rgba(0,0,0,0.5)"))
-    m.window_border = "rgba(255,255,255,0.14)" if dark else "transparent"
+    m.window_border = "rgba(255,255,255,0.12)" if dark else "rgba(255,255,255,0.45)"
     m.window_bg_inactive = t.col("window.bg_inactive", m.window_bg)
 
     # ── titlebar / toolbar ─────────────────────────────────────────────────
@@ -263,6 +284,10 @@ def resolve(version, mode, prefs=None):
             m.tl_grad = {"close": ("#f96e64", "#f98f87"), "min": ("#ffbd16", "#ffd456"),
                          "zoom": ("#70ce41", "#a0de81")}
     m.tl_inactive = t.col(f"{tl}.inactive_fill", "rgba(255,255,255,0.2)" if dark else "rgba(0,0,0,0.15)")
+    # The Golden Gate kit's light value (rgba(108,118,128,0.05)) relies on a plus-darker blend
+    # CSS lacks: drawn normally it nearly vanishes. macOS shows solid light-grey dots.
+    if not dark:
+        m.tl_inactive = "rgba(0,0,0,0.17)"
     m.tl_border = "rgba(0,0,0,0.1)"
     m.tl_glyph = "rgba(0,0,0,0.55)"
 
@@ -418,8 +443,10 @@ def resolve(version, mode, prefs=None):
     m.glass_small = _material(t, "glass_small", dark, g, "rgba(250,250,250,0.4)", "rgba(26,26,26,0.65)")
     m.glass_large = _material(t, "glass_large", dark, g, "rgba(250,250,250,0.7)", "rgba(26,26,26,0.65)")
     m.glass_clear = _material(t, "glass_clear", dark, 0.0, "rgba(255,255,255,0.25)", "rgba(20,20,20,0.3)")
-    m.mat_menu = _material(t, "menu", dark, g, "rgba(250,250,250,0.7)", "rgba(30,30,30,0.72)")
-    m.mat_popover = _material(t, "popover", dark, g, "rgba(250,250,250,0.7)", "rgba(30,30,30,0.72)")
+    # Dark default: the kit's dark regular glass (black 40% darken over #121212), which
+    # reads as ~55% over the blurred backdrop; measured Tahoe dark menus agree (~50-55%).
+    m.mat_menu = _material(t, "menu", dark, g, "rgba(250,250,250,0.7)", "rgba(22,22,24,0.56)")
+    m.mat_popover = _material(t, "popover", dark, g, "rgba(250,250,250,0.7)", "rgba(22,22,24,0.56)")
     m.mat_sidebar = _material(t, "sidebar", dark, g, "rgba(250,250,250,0.7)", "rgba(26,26,26,0.65)")
     m.mat_hud = _material(t, "hud", dark, g, "rgba(250,250,250,0.6)", "rgba(24,24,24,0.6)")
     m.mat_menu.shadow = m.menu_shadow
@@ -452,6 +479,8 @@ def resolve(version, mode, prefs=None):
 
     # ── menu bar / dock (shell) ───────────────────────────────────────────
     m.menubar_h = t.num("menubar.height", 34)
+    # Kit heights include the notch band; on a plain 1x display macOS draws ~24pt.
+    m.menubar_h = min(m.menubar_h, float(prefs.get("menubar_height", 30)))
     m.menubar_item_h = t.num("menubar.item_height", 24)
     m.menubar_item_radius = t.num("menubar.item_radius", 13)
     m.menubar_pad = t.num("menubar.item_padding_h", 10)
@@ -468,6 +497,24 @@ def resolve(version, mode, prefs=None):
     m.dock_spacing = t.num("dock.icon_spacing", 9)
     m.dock_gap = t.num("dock.bottom_gap", 5)
     m.dock_bg = m.glass_small.fill
+    if version == "mojave":   # Mojave keeps the current (Tahoe) dock untouched
+        m.dock_bg = _material(t, "glass_small", dark, 0.0, "rgba(250,250,250,0.4)", "rgba(26,26,26,0.65)").fill
     m.dock_border = m.glass_small.highlight
     m.notif_bg = m.glass.fill
+    # Toolbar size. "regular" is the kit's 52pt unified toolbar (36pt capsules); "compact"
+    # is its 40pt compact toolbar, which reads right at 1x scale on a 1080p screen.
+    m.toolbar_size = prefs.get("toolbar_size", "compact")
+    if m.toolbar_size == "compact":
+        m.titlebar_h = m.titlebar_h_compact
+        m.tb_btn_h = 30.0
+        m.tb_btn_minw = 30.0
+        m.tb_cell = 24.0
+        m.tb_pitch = 26.0
+        m.tb_spacing = 8.0
+        m.title_size = m.title_size_plain
+        m.tl_left = min(m.tl_left, 13.0)
+    # The compositor rounds every window at window_radius; lights tucked closer to the edge
+    # than ~0.7r crowd the curve (Tahoe's 26px corner with the kit's 9/13px insets).
+    m.tl_left = max(m.tl_left, round(m.window_radius * 0.7))
+    m.tl_left_plain = max(m.tl_left_plain, round(m.window_radius * 0.7))
     return m

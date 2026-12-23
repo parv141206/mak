@@ -29,10 +29,36 @@ def _g(m, key, flat):
     return f"background-color: {flat}; background-image: linear-gradient(to bottom, {a}, {b});"
 
 
+def _dot(m, color, d):
+    """Chrome makes caption buttons 16px and paints the background over the whole button, so
+    draw the light as a d-px dot centred inside it. Fade into a transparent copy of the same
+    colour (not black-transparent) so the anti-aliased rim has no dark fringe."""
+    r = d / 2
+    p = C.parse(color) if isinstance(color, str) else None
+    clear = f"rgba({p[0]:.0f},{p[1]:.0f},{p[2]:.0f},0)" if p else "transparent"
+    return (f"background-color: transparent; background-image: radial-gradient(circle {r:g}px at center, "
+            f"{color} {r - 0.6:g}px, {clear} {r + 0.6:g}px); background-size: 100% 100%; background-clip: border-box;")
+
+
 def css(m, accent="default"):
     dark = m.mode == "dark"
-    frame = PALETTES.get(accent, {}).get("dark" if dark else "light") or C.css(m.window_bg)
-    frame_bd = frame if accent in PALETTES else C.css(m.window_bg_inactive)
+    if accent == "accent":
+        # Follow the system accent: near-black with a subtle hint of it in dark mode, a
+        # faint wash in light mode; the unfocused window keeps an even quieter tint.
+        over = "#000000" if dark else "#ffffff"
+        base, base_bd = C.flatten(m.window_bg, over), C.flatten(m.window_bg_inactive, over)
+        if dark:
+            base, base_bd = C.hex6(C.mix(base, "#000000", 0.25)), C.hex6(C.mix(base_bd, "#000000", 0.2))
+        t, t_bd = (0.15, 0.08) if dark else (0.10, 0.05)
+        frame = C.hex6(C.mix(base, m.accent, t))
+        frame_bd = C.hex6(C.mix(base_bd, m.accent, t_bd))
+    elif isinstance(accent, str) and accent.startswith("#") and C.parse(accent):
+        # A colour picked in the settings app; unfocused windows fade it towards the window.
+        frame = C.hex6(accent)
+        frame_bd = C.hex6(C.mix(frame, C.flatten(m.window_bg_inactive, "#000000" if dark else "#ffffff"), 0.45))
+    else:
+        frame = PALETTES.get(accent, {}).get("dark" if dark else "light") or C.css(m.window_bg)
+        frame_bd = frame if accent in PALETTES else C.css(m.window_bg_inactive)
     win = ["window.background.chromium", "window.background.brave"]
     hb = [w + " headerbar.header-bar.titlebar" for w in win]
     hb_any = [f"{w}{h}" for w in win for h in ("", " headerbar", " headerbar.titlebar", " headerbar.header-bar.titlebar")]
@@ -42,25 +68,56 @@ def css(m, accent="default"):
         return ",\n".join(f"{b}{state}{suffix}" for b in btn)
 
     d, gap = m.tl_d, m.tl_gap
+    # Chrome makes every caption button 16px wide and adds ~6px between them; pull the
+    # buttons together with (negative) margins so dot pitch = d + gap, and pad the bar so the
+    # first dot sits tl_left_plain from the edge — exactly like kitty / GTK titlebars.
+    CB, CGAP = 16, 6
+    cb_m = (gap - CGAP - (CB - d)) / 2
+    hb_h = m.titlebar_h_plain if m.version == "mojave" else max(m.titlebar_h_plain, 32)
+    hb_pad = max(max(m.tl_left_plain, 18) + 2 - cb_m - (CB - d) / 2, 0)
+    # Chrome reads the selection colour by drawing GTK's `selection` background onto a clear
+    # surface: a translucent tint comes out nearly invisible. Give it a solid accent wash.
+    page = C.flatten(m.content_bg, "#000000" if dark else "#ffffff")
+    sel_bg = C.hex6(C.mix(page, m.accent, 0.45 if dark else 0.32))
+    sel_fg = C.css(m.label)
     return f"""
+/* ── Chromium selection (text fields, omnibox, page text) ─────────────── */
+selection.chromium, selection.chromium:focus, .chromium selection, .chromium selection:focus,
+textview.view.chromium text.chromium selection.chromium, label.chromium selection.chromium {{
+  background-color: {sel_bg}; color: {sel_fg};
+}}
 /* ── Chromium / Brave / Electron (VS Code) GTK frame ─────────────────────── */
 {",\n".join(hb_any)} {{ background-color: {frame}; background-image: none; box-shadow: none; border: none; }}
-{",\n".join(w + ":backdrop headerbar.header-bar.titlebar" for w in win)} {{ background-color: {frame_bd}; }}
-{",\n".join(hb)} {{ min-height: {m.titlebar_h_plain:g}px; padding: 0 {max(m.tl_left_plain - gap / 2, 0):g}px; }}
+{",\n".join(w + ":backdrop headerbar.header-bar.titlebar" for w in win)},
+{",\n".join(w + " headerbar.header-bar.titlebar:backdrop" for w in win)} {{ background-color: {frame_bd}; }}
+{",\n".join(hb)} {{ min-height: {hb_h:g}px; padding: 0 {hb_pad:g}px; }}
 {",\n".join(h + " .title" for h in hb)} {{ font-weight: {m.title_weight_bar}; color: {C.css(m.label)}; }}
 {sel()} {{
-  min-width: {d:g}px; min-height: {d:g}px; padding: 0; margin: 0 {max(gap - 6, 0) / 2:g}px;  /* Chrome adds ~6px between caption buttons */
-  border-radius: 999px; border: none; box-shadow: inset 0 0 0 0.5px {C.css(m.tl_border)};
-  background-repeat: no-repeat; background-position: center; background-size: {d:g}px {d:g}px;
+  min-width: {d:g}px; min-height: {d:g}px; padding: 0; margin: 0 {cb_m:g}px;
+  border-radius: 999px; border: none; box-shadow: none; outline: none;
+  background-repeat: no-repeat; background-position: center;
   color: transparent; font-size: 0; -gtk-icon-source: none; -gtk-icon-shadow: none;
 }}
-{sel(" image")} {{ opacity: 0; min-width: 0; min-height: 0; margin: 0; padding: 0; }}
-{sel(state=".close")} {{ {_g(m, "close", m.tl_close)} }}
-{sel(state=".minimize")} {{ {_g(m, "min", m.tl_min)} }}
-{sel(state=".maximize")} {{ {_g(m, "zoom", m.tl_zoom)} }}
-{sel(state=":active")} {{ box-shadow: inset 0 0 0 20px rgba(0,0,0,0.18); }}
+{sel(" image")},
+{sel(" image", ":backdrop")},
+{sel(" image", ":hover")},
+{",\n".join(w + " headerbar.header-bar.titlebar:backdrop button.titlebutton image" for w in win)},
+{",\n".join(w + ":backdrop headerbar.header-bar.titlebar button.titlebutton image" for w in win)} {{
+  opacity: 0; min-width: 0; min-height: 0; margin: 0; padding: 0; -gtk-icon-size: {d:g}px;
+  background: none; background-color: transparent; background-image: none; box-shadow: none; color: transparent; -gtk-icon-source: none;
+}}
+{sel(state=".close")} {{ {_dot(m, m.tl_close, d)} }}
+{sel(state=".minimize")} {{ {_dot(m, m.tl_min, d)} }}
+{sel(state=".maximize")} {{ {_dot(m, m.tl_zoom, d)} }}
+{sel(state=".close:active")} {{ {_dot(m, C.hex6(C.mix(m.tl_close, "#000000", 0.2)), d)} }}
+{sel(state=".minimize:active")} {{ {_dot(m, C.hex6(C.mix(m.tl_min, "#000000", 0.2)), d)} }}
+{sel(state=".maximize:active")} {{ {_dot(m, C.hex6(C.mix(m.tl_zoom, "#000000", 0.2)), d)} }}
 {sel(state=":backdrop:not(:hover)")},
-{",\n".join(w + ":backdrop headerbar.header-bar.titlebar button.titlebutton:not(:hover)" for w in win)} {{
-  background-color: {C.css(m.tl_inactive)}; background-image: none; box-shadow: none;
+{",\n".join(w + ":backdrop headerbar.header-bar.titlebar button.titlebutton:not(:hover)" for w in win)},
+{",\n".join(w + " headerbar.header-bar.titlebar:backdrop button.titlebutton:not(:hover)" for w in win)},
+{",\n".join(w + " headerbar.header-bar.titlebar:backdrop button.titlebutton.close:not(:hover)" for w in win)},
+{",\n".join(w + " headerbar.header-bar.titlebar:backdrop button.titlebutton.minimize:not(:hover)" for w in win)},
+{",\n".join(w + " headerbar.header-bar.titlebar:backdrop button.titlebutton.maximize:not(:hover)" for w in win)} {{
+  {_dot(m, C.css(m.tl_inactive), d)} box-shadow: none;
 }}
 """

@@ -189,7 +189,10 @@ def _tokens(version, dark, accent):
 
 def _wallpaper(cr, w, h, version, dark):
     """A soft abstract backdrop in each release's colours (drawn, not Apple's image)."""
-    if version == "goldengate":
+    if version == "mojave":
+        stops = [(0, "#0e1a33"), (0.55, "#2c3a5e"), (1, "#7a6a7f")] if dark else \
+                [(0, "#9fb6d4"), (0.5, "#d8b48c"), (1, "#a8744f")]
+    elif version == "goldengate":
         stops = [(0, "#1d2a4a"), (0.55, "#7a3b2e"), (1, "#e08a3c")] if dark else \
                 [(0, "#f6c58a"), (0.5, "#ef8f5a"), (1, "#c0504a")]
     else:
@@ -221,11 +224,11 @@ def draw_version_preview(cr, w, h, version, dark, accent):
     """Miniature macOS window showing each release's signature."""
     t = _tokens(version, dark, accent)
     _wallpaper(cr, w, h, version, dark)
-    gg = version == "goldengate"
+    gg = version in ("goldengate", "mojave")   # edge-to-edge sidebar, no floating capsules
 
     wx, wy = w * 0.09, h * 0.12
     ww, wh = w * 0.86, h * 0.80
-    wr = 9.0                               # 26px corners at ~1/3 scale
+    wr = 2.5 if version == "mojave" else 9.0   # 26px (6px Mojave) corners at ~1/3 scale
     _shadow(cr, wx, wy, ww, wh, wr, 0.35 if dark else 0.22, 7)
     _src(cr, t["content_bg"])
     _rrect(cr, wx, wy, ww, wh, wr)
@@ -890,16 +893,17 @@ class MakAppWindow(Adw.ApplicationWindow):
         # macOS version chooser
         ver = self._group(page, "macOS Version",
                           "Mak recreates this release across GTK 3 and 4, libadwaita, Flatpak, Electron and the shell.")
-        self._note("Tahoe Golden Gate macOS 26 27 version design")
+        self._note("Tahoe Golden Gate Mojave macOS 26 27 10.14 version design")
         chooser = Gtk.Box(spacing=28, halign=Gtk.Align.CENTER, homogeneous=True)
         chooser.add_css_class("mak-chooser")
         cur = self.bridge.get_design_version()
         self._version_buttons = {}
-        for key, name, num in (("tahoe", "Tahoe", "macOS 26"), ("goldengate", "Golden Gate", "macOS 27")):
+        for key, name, num in (("tahoe", "Tahoe", "macOS 26"), ("goldengate", "Golden Gate", "macOS 27"),
+                               ("mojave", "Mojave", "macOS 10.14")):
             b = self._choice(
                 name, num,
                 lambda cr, w, h, k=key: draw_version_preview(cr, w, h, k, self._is_dark(), self._accent()),
-                key == cur, lambda k=key: self._on_version(k), width=196, height=126)
+                key == cur, lambda k=key: self._on_version(k), width=176, height=114)
             self._version_buttons[key] = b
             chooser.append(b)
         card = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
@@ -1004,6 +1008,44 @@ class MakAppWindow(Adw.ApplicationWindow):
         txt_row.add_suffix(tbox)
         look.add(txt_row)
 
+        self._switch(look, "Translucent Sidebars",
+                     "App sidebars show a live blur of whatever is behind the window, like macOS (GTK 4 apps)",
+                     self.bridge.get_design_window_glass, self.bridge.set_design_window_glass)
+
+        # Chrome / Brave / Electron frame (needs the browser's theme set to GTK)
+        chrom = [("accent", "Match Accent Color"), ("default", "Neutral")] + [
+            (k, v["name"]) for k, v in theme_manager.CHROMIUM_ACCENT_PALETTES.items() if k not in ("default", "accent")]
+        chrom.append(("custom", "Custom Color"))
+        values = [v for v, _ in chrom]
+
+        def chrome_get():
+            v = self.bridge.get_chromium_topbar_accent()
+            return "custom" if v.startswith("#") else v
+
+        def chrome_set(v):
+            if v == "custom":
+                cur = self.bridge.get_chromium_topbar_accent()
+                v = cur if cur.startswith("#") else getattr(self, "_chrome_custom", "#26262b")
+            self.bridge.set_chromium_topbar_accent(v)
+
+        chrome_row = self._combo(look, "Browser Title Bar", "Chrome, Brave and Chromium, with Appearance → Theme set to GTK",
+                                 chrom, chrome_get, chrome_set)
+
+        def color_get():
+            v = self.bridge.get_chromium_topbar_accent()
+            return v if v.startswith("#") else getattr(self, "_chrome_custom", "#26262b")
+
+        def color_set(hexv):
+            self._chrome_custom = hexv
+            self.bridge.set_chromium_topbar_accent(hexv)
+            try:
+                chrome_row.set_selected(values.index("custom"))
+            except Exception:
+                pass
+
+        self._color(look, "Browser Title Bar Color", "Used when the title bar is set to Custom Color",
+                    color_get, color_set)
+
         for w in (look,):
             w.set_sensitive(engine_ok)
         app.set_sensitive(engine_ok)
@@ -1036,10 +1078,6 @@ class MakAppWindow(Adw.ApplicationWindow):
         self._combo(legacy, "Color Flavor", "Recolors the theme pack",
                     [(k, theme_manager.THEME_FLAVORS[k]["name"]) for k in flavor_keys],
                     self.bridge.get_theme_flavor, self.bridge.set_theme_flavor)
-        chrom = list(theme_manager.CHROMIUM_ACCENT_PALETTES.keys())
-        self._combo(legacy, "Browser Title Bar", "Frame color for Chrome, Brave and Chromium (Use GTK)",
-                    [(k, theme_manager.CHROMIUM_ACCENT_PALETTES[k]["name"]) for k in chrom],
-                    self.bridge.get_chromium_topbar_accent, self.bridge.set_chromium_topbar_accent)
         self._button_row(legacy, "Apply Theme Pack", "GTK 2/3/4, shell theme and Flatpak overrides",
                          "Apply", self._apply_current_theme)
         self._legacy_widgets.append(legacy)
@@ -1061,7 +1099,7 @@ class MakAppWindow(Adw.ApplicationWindow):
         self.bridge.set_design_version(key)
         self._set_selected(self._version_buttons, key)
         self._redraw_previews()
-        name = "Tahoe" if key == "tahoe" else "Golden Gate"
+        name = {"tahoe": "Tahoe", "goldengate": "Golden Gate", "mojave": "Mojave"}.get(key, key)
         self._toast(f"Switching to macOS {name}…")
 
     def _on_appearance(self, key):
@@ -1136,8 +1174,20 @@ class MakAppWindow(Adw.ApplicationWindow):
                              "Install…", self._install_rounded_blur)
 
         surf = self._group(page, "Blur Behind")
-        self._switch(surf, "Menu Bar", None, b.get_blur_panel, b.set_blur_panel)
-        self._switch(surf, "App Windows", None, b.get_blur_applications, b.set_blur_applications)
+        engine_on = False
+        try:
+            engine_on = bool(b.get_design_engine())
+        except Exception:
+            pass
+        mb = self._switch(surf, "Menu Bar",
+                          "Off with the design engine: the menu bar is clear, as on macOS" if engine_on else None,
+                          b.get_blur_panel, b.set_blur_panel)
+        aw = self._switch(surf, "App Windows",
+                          "Off with the design engine: only the older glassy theme packs use it" if engine_on else None,
+                          b.get_blur_applications, b.set_blur_applications)
+        if engine_on:
+            mb.set_sensitive(False)
+            aw.set_sensitive(False)
         self._switch(surf, "Overview", None, b.get_blur_overview, b.set_blur_overview)
         self._switch(surf, "App Folders", None, b.get_blur_appfolder, b.set_blur_appfolder)
 

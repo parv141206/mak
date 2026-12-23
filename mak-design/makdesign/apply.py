@@ -78,12 +78,16 @@ def prefs():
     return {
         "version": version,
         "appearance": get("design-appearance", "auto"),          # light | dark | auto
-        "glass": float(get("design-glass-tint", 0.0 if version == "tahoe" else 0.35)),
+        "glass": float(get("design-glass-tint", {"tahoe": 0.0, "mojave": 0.8}.get(version, 0.35))),
         "accent": accent,
         "font_scale": float(get("design-font-scale", 1.0)),
         "sidebar_size": get("design-sidebar-size", "medium"),
         "menubar_text": menubar_text(),
         "chromium_accent": get("chromium-topbar-accent", "default"),
+        "toolbar_size": get("design-toolbar-size", "compact"),
+        "shell_glass": bool(get("design-shell-glass", True)),
+        "window_glass": bool(get("design-window-glass", False)),
+        "corners": bool(get("corners-enabled", True)),
     }
 
 
@@ -105,10 +109,27 @@ def menubar_text():
         with Image.open(unquote(path)) as im:
             im = im.convert("RGB")
             w, h = im.size
-            strip = im.crop((0, 0, w, max(1, h // 20))).resize((64, 4))
+            # GNOME "zoom" scales to cover the screen and crops the overflow: sample the band
+            # that actually sits under the 30px bar on a 16:9 screen.
+            sw, sh = 16, 9
+            if w / h > sw / sh:
+                vw, vh = h * sw / sh, h
+            else:
+                vw, vh = w, w * sh / sw
+            x0, y0 = (w - vw) / 2, (h - vh) / 2
+            # macOS decides from the bar strip plus about one bar height below it.
+            band = max(1, int(vh * 60 / 1080))
+            strip = im.crop((int(x0), int(y0), int(x0 + vw), int(y0) + band)).resize((96, 4))
             px = list(strip.getdata())
         lum = sum(0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in px) / len(px) / 255
-        return "dark" if lum > 0.62 else "light"
+        # Measured on real Tahoe / 27 screenshots: white glyphs up to ~luma 157, black from
+        # ~167 (biased towards white). One decision for the whole bar.
+        if lum > 0.64:
+            return "dark"
+        # One colour for the whole bar: when part of the strip is bright (split or busy
+        # wallpaper) keep white glyphs but lay a stronger shade under them.
+        bright = sum(1 for r, g, b in px if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.64 * 255) / len(px)
+        return "light-strong" if bright > 0.2 else "light"
     except Exception:
         return "light"
 
@@ -174,13 +195,48 @@ def sync_gtk3_variant():
     want = base + "-dark" if _is_dark_scheme() else base
     if want != cur:
         _gs("set", "org.gnome.desktop.interface", "gtk-theme", want)
+    if _has_key(MAK_SCHEMA, "corner-border-color"):
+        _gs("set", MAK_SCHEMA, "corner-border-color", _corner_border())
+
+
+def _corner_border():
+    return "rgba(255, 255, 255, 0.14)" if _is_dark_scheme() else "rgba(0, 0, 0, 0.12)"
+
+
+def _shadow_keys(m):
+    """mak's corner-module shadow from the token window shadow's main layer."""
+    import re
+    mm = re.match(r"\s*(-?[\d.]+)(?:px)?\s+(-?[\d.]+)(?:px)?\s+([\d.]+)(?:px)?.*?rgba?\(([^)]*)\)", m.window_shadow or "")
+    v, blur, alpha = 18.0, 60.0, 0.3
+    if mm:
+        v, blur = float(mm.group(2)), float(mm.group(3))
+        parts = [x.strip() for x in mm.group(4).split(",")]
+        alpha = float(parts[3]) if len(parts) > 3 else 1.0
+    # The corner module draws one St box-shadow (blur ~ CSS blur) clipped to a 110px canvas.
+    # macOS inactive windows keep a much lighter, tighter drop; dark mode needs a denser one
+    # to read against dark wallpapers.
+    dark = _is_dark_scheme()
+    a = min(0.62, alpha * (1.35 if dark else 1.0))
+    fv, fb = min(28, v * 0.65), min(78, blur * 0.75)
+    return {
+        "shadow-enabled": True,
+        "focused-shadow-v-offset": int(round(fv)),
+        "focused-shadow-blur": int(round(fb)),
+        "focused-shadow-opacity": int(round(a * 100)),
+        "unfocused-shadow-v-offset": int(round(fv * 0.5)),
+        "unfocused-shadow-blur": int(round(fb * 0.6)),
+        "unfocused-shadow-opacity": int(round(a * 100 * 0.5)),
+    }
 
 
 def _sync_mak(p):
     """Point mak's own shell knobs at the version's numbers (GNOME-only keys: no backup)."""
     from .tokens import resolve
     m = resolve(p["version"], "light", p)
-    smooth = 0.6 if p["version"] == "goldengate" else 0.0
+    # Circular corners for both: apps paint circular corners (GTK, Chrome), and a squircle
+    # clip over them leaves the border running over transparent corner pixels, so the
+    # edge thins out round the curve.
+    smooth = 0.0
     vals = {
         "corner-radius": int(round(m.window_radius)),
         "corner-smoothing": smooth,
@@ -195,6 +251,21 @@ def _sync_mak(p):
         "topbar-blur": False,
         "blur-panel": False,
         "topbar-opaque": False,
+        # One clip for every window: GTK draws the same radius underneath, but GL/Vulkan
+        # content (terminals, games, video) is not clipped by GTK, so the corner module
+        # rounds libadwaita/libhandy windows too. macOS keeps corners when zoomed.
+        "skip-libadwaita-app": False,
+        "skip-libhandy-app": False,
+        "unround-maximized": False,
+        "keep-shadow-maximized": True,
+        # Speed: blurring app windows re-renders on every focus change (flicker, lag), and
+        # per-toggle glass in Quick Settings costs one shader pass per tile. Control Center
+        # is styled by the design CSS instead.
+        "blur-applications": False,
+        "control-center-blur": False,
+        "corner-border-width": 1,
+        "corner-border-color": _corner_border(),
+        **_shadow_keys(m),
     }
     for key, val in vals.items():
         if _has_key(MAK_SCHEMA, key):

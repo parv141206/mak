@@ -7,7 +7,15 @@ const header = label => ({type: 'section-header', label});
 const separator = {type: 'separator'};
 const submenu = (label, icon, children) => ({type: 'submenu', label, icon, children});
 
-export function appMenuItems(focus, desktopName) {
+// First exported GTK action that exists, as a menu entry.
+function gtkItem(gtk, label, names, icon) {
+    const name = gtk && names.find(n => gtk.actions.has(n));
+    if (!name)
+        return null;
+    return {label, icon, enabled: gtk.actions.get(name), callback: () => gtk.activate(name)};
+}
+
+export function appMenuItems(focus, desktopName, gtk = null) {
     if (!focus) {
         return [
             disabled(`About ${desktopName}`, 'dialog-information-symbolic'),
@@ -29,14 +37,20 @@ export function appMenuItems(focus, desktopName) {
         items.push(separator);
     }
 
+    const shortcuts = gtkItem(gtk, 'Keyboard Shortcuts', ['app.shortcuts', 'win.show-help-overlay', 'app.show-help-overlay'], 'preferences-desktop-keyboard-shortcuts-symbolic');
     items.push(
-        item(`About ${focus.name}`, `app-details:${focus.desktopId}`, 'dialog-information-symbolic'),
+        gtkItem(gtk, `About ${focus.name}`, ['app.about', 'win.about'], 'dialog-information-symbolic') ??
+            item(`About ${focus.name}`, `app-details:${focus.desktopId}`, 'dialog-information-symbolic'),
         separator,
-        item('Preferences...', 'preferences', 'preferences-system-symbolic'),
+        gtkItem(gtk, 'Settings...', ['app.preferences', 'win.preferences', 'app.settings', 'win.show-preferences'], 'preferences-system-symbolic') ??
+            item('Settings...', 'preferences', 'preferences-system-symbolic'),
+        ...(shortcuts ? [shortcuts] : []),
         separator,
-        item('New Window', 'new-app-window', 'window-new-symbolic'),
+        gtkItem(gtk, 'New Window', ['app.new-window', 'win.new-window'], 'window-new-symbolic') ??
+            item('New Window', 'new-app-window', 'window-new-symbolic'),
         separator,
-        item(`Quit ${focus.name}`, 'close', 'application-exit-symbolic'),
+        gtkItem(gtk, `Quit ${focus.name}`, ['app.quit'], 'application-exit-symbolic') ??
+            item(`Quit ${focus.name}`, 'close', 'application-exit-symbolic'),
     );
     return items;
 }
@@ -87,7 +101,7 @@ const GO_MENU = submenu('Go', 'compass-symbolic', [
     item('Home', 'go-home', 'go-home-symbolic'),
 ]);
 
-const WINDOW_MENU = submenu('Window', 'preferences-system-windows-symbolic', [
+export const WINDOW_MENU = submenu('Window', 'preferences-system-windows-symbolic', [
     item('Minimize', 'minimize', 'window-minimize-symbolic'),
     item('Zoom', 'maximize', 'window-maximize-symbolic'),
     separator,
@@ -181,7 +195,32 @@ const editorEditMenu = () => submenu('Edit', 'document-edit-symbolic', [
     item('Select All', 'select-all', 'edit-select-all-symbolic'),
 ]);
 
-export function builtinMenus(desktopName, focus = null) {
+// Ordinary apps: only what every app understands.
+const appFileMenu = gtk => submenu('File', 'folder-symbolic', [
+    gtkItem(gtk, 'New Window', ['app.new-window', 'win.new-window'], 'window-new-symbolic') ??
+        item('New Window', 'new-app-window', 'window-new-symbolic'),
+    ...[gtkItem(gtk, 'Open...', ['win.open', 'app.open'], 'document-open-symbolic'),
+        gtkItem(gtk, 'Save', ['win.save'], 'document-save-symbolic'),
+        gtkItem(gtk, 'Save As...', ['win.save-as'], 'document-save-as-symbolic'),
+        gtkItem(gtk, 'Print...', ['win.print', 'app.print'], 'document-print-symbolic')].filter(Boolean),
+    separator,
+    item('Close Window', 'close', 'window-close-symbolic'),
+]);
+
+const APP_VIEW_MENU = submenu('View', 'view-grid-symbolic', [
+    item('Enter Full Screen', 'toggle-fullscreen', 'view-fullscreen-symbolic'),
+]);
+
+function helpMenu(gtk) {
+    const extra = [
+        gtkItem(gtk, 'Help', ['app.help', 'win.help'], 'help-browser-symbolic'),
+        gtkItem(gtk, 'Keyboard Shortcuts', ['app.shortcuts', 'win.show-help-overlay', 'app.show-help-overlay'], 'preferences-desktop-keyboard-shortcuts-symbolic'),
+    ].filter(Boolean);
+    return extra.length ? submenu('Help', 'help-about-symbolic', [...extra, separator, ...HELP_MENU.children]) : HELP_MENU;
+}
+
+export function builtinMenus(desktopName, focus = null, gtk = null) {
+    const HELP_MENU = helpMenu(gtk);
     const id = (focus?.desktopId || focus?.name || '').toLowerCase();
     const isBrowser = id.includes('chrome') || id.includes('firefox') || id.includes('brave') || id.includes('edge') || id.includes('browser');
     const isTerminal = id.includes('alacritty') || id.includes('terminal') || id.includes('ptyxis') || id.includes('kitty') || id.includes('konsole');
@@ -213,6 +252,17 @@ export function builtinMenus(desktopName, focus = null) {
             ['menu-file-enabled', editorFileMenu()],
             ['menu-edit-enabled', editorEditMenu()],
             ['menu-view-enabled', VIEW_MENU],
+            ['menu-window-enabled', WINDOW_MENU],
+            ['menu-help-enabled', HELP_MENU],
+        ];
+    }
+
+    const isFiles = !focus || id.includes('nautilus') || id.includes('nemo') || id.includes('thunar') || id.includes('files');
+    if (!isFiles) {
+        return [
+            ['menu-file-enabled', appFileMenu(gtk)],
+            ['menu-edit-enabled', EDIT_MENU],
+            ['menu-view-enabled', APP_VIEW_MENU],
             ['menu-window-enabled', WINDOW_MENU],
             ['menu-help-enabled', HELP_MENU],
         ];

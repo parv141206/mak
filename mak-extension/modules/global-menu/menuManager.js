@@ -13,7 +13,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-import { appMenuItems, builtinMenus } from './menuModel.js';
+import { appMenuItems, builtinMenus, WINDOW_MENU } from './menuModel.js';
+import { loadGtkMenus, windowEndpoints } from './gtkMenus.js';
 import { debug, spawn, spawnLine } from './utils.js';
 
 const HOME = GLib.get_home_dir();
@@ -110,6 +111,31 @@ function focusedApp(window) {
     return { app: null, name: titleCase(wmClass), desktopId: `${wmClass.toLowerCase()}.desktop`, wmClass };
 }
 
+// GTK accelerator ('<Primary><Shift>q') -> macOS-style glyphs ('⌃⇧Q')
+const ACCEL_KEYS = {
+    comma: ',', period: '.', slash: '/', question: '?', plus: '+', minus: '-', equal: '=',
+    Delete: '⌦', BackSpace: '⌫', Return: '↩', KP_Enter: '⌤', Escape: '⎋', Tab: '⇥', space: 'Space',
+    Left: '←', Right: '→', Up: '↑', Down: '↓', Page_Up: '⇞', Page_Down: '⇟', Home: '↖', End: '↘',
+};
+function accelLabel(accel) {
+    if (!accel || typeof accel !== 'string')
+        return '';
+    const mods = [...accel.matchAll(/<(\w+)>/g)].map(m => m[1].toLowerCase());
+    const key = accel.replace(/<\w+>/g, '');
+    if (!key)
+        return '';
+    let glyphs = '';
+    if (mods.some(m => m === 'primary' || m === 'control' || m === 'ctrl'))
+        glyphs += '⌃';
+    if (mods.includes('alt'))
+        glyphs += '⌥';
+    if (mods.includes('shift'))
+        glyphs += '⇧';
+    if (mods.includes('super') || mods.includes('meta'))
+        glyphs += '⌘';
+    return glyphs + (ACCEL_KEYS[key] ?? (key.length === 1 ? key.toUpperCase() : key));
+}
+
 function createDesktopFolder() {
     const desktop = specialDir(UserDir.DIRECTORY_DESKTOP, 'Desktop');
     const fileFor = name => Gio.File.new_for_path(GLib.build_filenamev([desktop, name]));
@@ -193,13 +219,25 @@ class TopLevelMenuButton extends PanelMenu.Button {
         }
     }
 
-    _actionItem({label, icon, action, enabled}) {
+    _actionItem({label, icon, action, enabled, callback, accel}) {
         const entry = icon
             ? new PopupMenu.PopupImageMenuItem(label, icon)
             : new PopupMenu.PopupMenuItem(label);
 
+        const shortcut = accelLabel(accel);
+        if (shortcut) {
+            entry.label.x_expand = true;
+            entry.add_child(new St.Label({
+                text: shortcut,
+                style_class: 'mak-menu-accel',
+                y_align: Clutter.ActorAlign.CENTER,
+            }));
+        }
+
         if (enabled === false)
             entry.setSensitive(false);
+        else if (callback)
+            entry.connectObject('activate', () => callback(), entry);
         else if (action)
             entry.connectObject('activate', () => this._perform(action), entry);
         return entry;
@@ -318,6 +356,8 @@ export class MenuManager {
         this.uuid = uuid;
         this._settings = settings;
         this._buttons = [];
+        this._serial = 0;
+        this._cache = new Map();
     }
 
     _isMenuEnabled(key) {
@@ -337,19 +377,63 @@ export class MenuManager {
     }
 
     updateMenuForWindow(window) {
+        const serial = ++this._serial;
         const focus = focusedApp(window);
+        const ep = focus ? windowEndpoints(window) : null;
+        const key = ep ? `${ep.bus}|${ep.app}|${ep.win}|${ep.menubar}` : null;
+
+        if (!key) {
+            this._render(window, focus, null);
+            return;
+        }
+
+        // Show the last known real menus at once; otherwise keep the bar
+        // unchanged for the few ms the app needs to answer.
+        const cached = this._cache.get(key);
+        if (cached)
+            this._render(window, focus, cached);
+        let fallback = cached ? 0 : GLib.timeout_add(GLib.PRIORITY_DEFAULT, 250, () => {
+            fallback = 0;
+            if (serial === this._serial)
+                this._render(window, focus, null);
+            return GLib.SOURCE_REMOVE;
+        });
+
+        loadGtkMenus(window).then(gtk => {
+            if (fallback)
+                GLib.source_remove(fallback);
+            if (serial !== this._serial)
+                return;
+            const sig = gtk ? JSON.stringify([gtk.menubar, [...gtk.actions]]) : '';
+            if (cached && cached.sig === sig)
+                return;
+            if (gtk) {
+                gtk.sig = sig;
+                this._cache.set(key, gtk);
+                if (this._cache.size > 24)
+                    this._cache.delete(this._cache.keys().next().value);
+            }
+            this._render(window, focus, gtk);
+        }).catch(e => debug(`gtk menus failed: ${e}`));
+    }
+
+    _render(window, focus, gtk) {
         const desktopName = this._getDesktopAppName();
 
         const menus = [];
         if (this._isMenuEnabled('global-menu-app-enabled') || this._isMenuEnabled('menu-app-enabled')) {
             menus.push({
                 label: focus?.name ?? desktopName,
-                children: appMenuItems(focus, desktopName),
+                children: appMenuItems(focus, desktopName, gtk),
                 isAppTitle: true,
             });
         }
 
-        for (const [key, menu] of builtinMenus(desktopName, focus)) {
+        const builtin = gtk?.menubar
+            ? [...gtk.menubar.map(menu => ['menu-app-enabled', menu]),
+                ...(gtk.menubar.some(m => /^window$/i.test(m.label)) ? [] : [['menu-window-enabled', WINDOW_MENU]])]
+            : builtinMenus(desktopName, focus, gtk);
+        for (const [key, menu] of builtin) {
             const makKey = key.replace('menu-', 'global-menu-');
             if (this._isMenuEnabled(key) || this._isMenuEnabled(makKey)) {
                 menus.push(menu);
@@ -357,7 +441,7 @@ export class MenuManager {
         }
         menus.push(...this._customMenus());
 
-        this.clear();
+        this._destroyButtons();
 
         // Slot 0 is MakAppleMenu (Arch logo). Global menu items start at slot 1.
         const firstSlot = 1;
@@ -394,9 +478,14 @@ export class MenuManager {
             });
     }
 
-    clear() {
+    _destroyButtons() {
         this._buttons.forEach(button => button.destroy());
         this._buttons = [];
+    }
+
+    clear() {
+        this._serial++;
+        this._destroyButtons();
     }
 
     destroy() {

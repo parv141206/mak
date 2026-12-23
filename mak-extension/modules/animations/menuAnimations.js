@@ -7,8 +7,18 @@ import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 
-const MENU_OPEN_DURATION = 170;
-const MENU_CLOSE_DURATION = 130;
+const MENU_OPEN_DURATION = 120;  // macOS: menus pop open almost instantly
+const MENU_CLOSE_DURATION = 170; // ...and fade out (no shrink) in ~150-200ms
+
+// GNOME 50+: _muteInput/_muteKeys are Clutter gesture/key controllers; older
+// shells used booleans. Never overwrite the controller object.
+function _mute(actor, key, on) {
+    const c = actor[key];
+    if (c && typeof c === 'object' && 'enabled' in c) c.enabled = on;
+    else actor[key] = on;
+}
+const setMute = (a, on) => _mute(a, '_muteInput', on);
+const setMuteKeys = (a, on) => _mute(a, '_muteKeys', on);
 
 export class MenuAnimations {
     constructor(extension) {
@@ -38,15 +48,18 @@ export class MenuAnimations {
                 this.opacity = 255;
                 this.scale_x = 1.0;
                 this.scale_y = 1.0;
+                setMute(this, false);
+                setMuteKeys(this, false);
                 this.show();
                 if (onComplete) onComplete();
                 return;
             }
 
             this.remove_all_transitions();
+            setMuteKeys(this, false);
             this.opacity = 0;
-            this.scale_x = 0.95;
-            this.scale_y = 0.95;
+            this.scale_x = 0.97;
+            this.scale_y = 0.97;
 
             // Anchor pivot according to menu origin
             switch (this._arrowSide) {
@@ -74,7 +87,7 @@ export class MenuAnimations {
                 duration: MENU_OPEN_DURATION,
                 mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
                 onComplete: () => {
-                    this._muteInput = false;
+                    setMute(this, false);
                     if (onComplete) onComplete();
                 },
             });
@@ -89,6 +102,8 @@ export class MenuAnimations {
 
             const hasAnim = animate !== BoxPointer.PopupAnimation.NONE;
             if (!hasAnim) {
+                setMute(this, true);
+                setMuteKeys(this, true);
                 this.hide();
                 this.opacity = 0;
                 this.scale_x = 1.0;
@@ -97,14 +112,12 @@ export class MenuAnimations {
                 return;
             }
 
-            this._muteInput = true;
-            this._muteKeys = true;
+            setMute(this, true);
+            setMuteKeys(this, true);
             this.remove_all_transitions();
 
             this.ease({
                 opacity: 0,
-                scale_x: 0.97,
-                scale_y: 0.97,
                 duration: MENU_CLOSE_DURATION,
                 mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
                 onComplete: () => {

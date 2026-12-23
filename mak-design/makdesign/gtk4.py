@@ -6,6 +6,7 @@ these rules win without !important. Mode-dependent values are CSS custom propert
 restyles every running app live. Geometry is the same in both modes and is written inline.
 """
 from . import chromium
+from . import gtk3
 from . import color as C
 from .tokens import resolve
 
@@ -52,7 +53,7 @@ def _vars(m):
         "--mak-label": c(m.label), "--mak-label2": c(m.label2), "--mak-label3": c(m.label3),
         "--mak-title": c(m.title_color), "--mak-subtitle": c(m.subtitle_color),
         "--mak-separator": c(m.separator), "--mak-fill": c(m.fill), "--mak-fill2": c(m.fill2), "--mak-fill3": c(m.fill3),
-        "--mak-window-shadow": m.window_shadow, "--mak-window-shadow-inactive": m.window_shadow_inactive,
+        "--mak-window-shadow": gtk3.CSD_SHADOW_DARK if m.mode == "dark" else gtk3.CSD_SHADOW, "--mak-window-shadow-inactive": m.window_shadow_inactive,
         "--mak-window-border": c(m.window_border),
         "--mak-tl-close": m.tl_close, "--mak-tl-min": m.tl_min, "--mak-tl-zoom": m.tl_zoom,
         **{f"--mak-tl-{k}-img": (f"linear-gradient(to bottom, {a}, {b})" if m.tl_grad else "none")
@@ -97,7 +98,10 @@ def emit(version, prefs=None):
     m = L  # geometry is mode-independent
     out = ["/* mak-design: %s (macOS %s). Generated from Apple's macOS UI kit tokens — edit tokens, not this file. */\n"
            % (version, m.macos),
-           _block(":root", {**_vars(L), "--window-radius": px(m.window_radius)}),
+           # With mak's corner effect on, the compositor alone rounds the window and draws its
+           # 1px edge; GTK painting its own antialiased curve under it made the edge uneven
+           # round the corners (worst in light mode). So GTK paints square corners.
+           _block(":root", {**_vars(L), "--window-radius": "0px" if (prefs or {}).get("corners") else px(m.window_radius)}),
            "@media (prefers-color-scheme: dark) {\n" + _block(":root", _vars(D)) + "}\n"]
 
     tl_pad = max((m.tl_d - 8) / 2, 0)
@@ -125,19 +129,30 @@ window, popover, tooltip {{ font-family: "{m.font_family}", "SF Pro Text", "Inte
 /* ── windows ──────────────────────────────────────────────────────────── */
 window.csd {{
   border-radius: var(--window-radius); box-shadow: var(--mak-window-shadow);
-  outline: 0.5px solid var(--mak-window-border); outline-offset: -0.5px;
+  outline: none;  /* the compositor's corner effect draws the edge, on the same curve as its clip */
 }}
-window.csd:backdrop {{ box-shadow: var(--mak-window-shadow-inactive); }}
-window.csd.maximized, window.csd.fullscreen, window.csd.tiled, window.csd.tiled-top,
-window.csd.tiled-left, window.csd.tiled-right, window.csd.tiled-bottom {{ --window-radius: 0px; outline: none; }}
-window.csd.maximized, window.csd.fullscreen {{ box-shadow: none; }}
-window.dialog-window, window.messagedialog {{ --window-radius: {px(m.window_radius_sheet)}; }}
+window.csd:backdrop {{ box-shadow: var(--mak-window-shadow); }}  /* constant extents: no buffer realloc on focus */
+window.csd.fullscreen {{ --window-radius: 0px; outline: none; box-shadow: none; }}
+window.dialog-window, window.messagedialog {{ --window-radius: {"0px" if (prefs or {}).get("corners") else px(m.window_radius_sheet)}; }}
 
 /* ── titlebar / toolbar: no strip, items float as glass capsules ─────── */
 headerbar, toolbarview > .top-bar headerbar, headerbar.flat {{
   min-height: {px(m.titlebar_h)}; background: transparent; box-shadow: none;
   padding: 0 {px(max(m.tl_left - 1, 6))} 0 {px(hb_left)};
 }}
+/* X11 windows (kitty, xterm…) get their frame from mutter-x11-frames: a plain, compact
+   titlebar like a macOS window without a toolbar. */
+/* The client covers the frame below the titlebar, so the frame's own outline would only
+   show along the titlebar: leave the edge to the compositor's corner effect, which draws
+   it evenly round the whole window. */
+.ssd-frame, window.ssd-frame, window.csd.ssd-frame, window.ssd-frame:backdrop, window.csd.ssd-frame:backdrop {{ outline: none; box-shadow: none; }}
+.ssd-frame headerbar, headerbar.default-decoration {{
+  min-height: {px(m.titlebar_h_plain)}; padding-top: 0; padding-bottom: 0;
+}}
+/* mutter-x11-frames: the visible bar starts ~3px below the frame's top (the top resize
+   strip is clipped away), so lights and title sat high. Re-centre them in what shows. */
+.ssd-frame headerbar {{ padding-top: 3px; }}
+.ssd-frame headerbar .title, headerbar.default-decoration .title {{ font-weight: {m.title_weight_bar}; }}
 toolbarview > .top-bar, toolbarview > .top-bar.raised, toolbarview > .bottom-bar.raised {{
   background: transparent; box-shadow: none;
 }}
@@ -158,35 +173,82 @@ windowcontrols > button > image, headerbar.default-decoration windowcontrols > b
   -gtk-icon-size: 8px; padding: {px(tl_pad)}; border-radius: 999px; color: transparent;
   box-shadow: inset 0 0 0 0.5px var(--mak-tl-border); transition: none;
 }}
+/* Pin the dots' size for every headerbar kind. Plain GTK4 windows (Transmission: the
+   default decoration, image-button controls) otherwise grew them to 30px. */
+window headerbar windowcontrols > button.image-button:not(.mak-x):not(.mak-y),
+window headerbar windowcontrols > button:not(.mak-x):not(.mak-y) {{
+  min-width: 0; min-height: 0; padding: 0; margin: 0;
+}}
+window headerbar windowcontrols > button:not(.mak-x):not(.mak-y) > image:not(.mak-x) {{
+  -gtk-icon-size: 8px; min-width: 8px; min-height: 8px; padding: {px(tl_pad)}; margin: 0;
+}}
 windowcontrols > button.close > image {{ background-color: var(--mak-tl-close); background-image: var(--mak-tl-close-img); }}
 windowcontrols > button.minimize > image {{ background-color: var(--mak-tl-min); background-image: var(--mak-tl-min-img); }}
 windowcontrols > button.maximize > image {{ background-color: var(--mak-tl-zoom); background-image: var(--mak-tl-zoom-img); }}
 windowcontrols:hover > button > image {{ color: rgba(0, 0, 0, 0.55); }}
 windowcontrols > button:active > image {{ filter: brightness(0.85); }}
-windowcontrols:backdrop:not(:hover) > button > image {{ background-color: var(--mak-tl-inactive); background-image: none; box-shadow: none; }}
+/* inactive: GTK4 apps flag the whole window :backdrop; Chrome/Electron (which render these
+   nodes themselves) flag only the button, so match the button too */
+windowcontrols:backdrop:not(:hover) > button > image,
+windowcontrols:not(:hover) > button:backdrop:not(:hover) > image {{ background-color: var(--mak-tl-inactive); background-image: none; box-shadow: none; }}
+windowcontrols > button:hover > image {{ color: rgba(0, 0, 0, 0.55); }}
 
-headerbar button, headerbar menubutton > button, headerbar splitbutton > button,
-headerbar splitbutton > menubutton > button, headerbar dropdown > button {{
-  min-height: {px(tbh)}; min-width: {px(m.tb_btn_minw)}; padding: 0 {px(m.tb_group_pad + 6)};
-  border-radius: 999px; color: var(--mak-tb-fg); font-weight: {cw};
-  {"background: var(--mak-tb-bg); box-shadow: var(--mak-tb-shadow);" if m.tb_capsule else "background: transparent; box-shadow: none;"}
+/* ── toolbar items. One model for both versions:
+   - a lone button / menubutton / dropdown is one capsule ({px(tbh)} high)
+   - a linked box or a splitbutton is ONE capsule; its children are transparent
+     {px(m.tb_cell)} cells that show a pill only on hover / press / checked
+   `:not(.mak-x)` lifts our selectors above libadwaita's
+   `.linked:not(.vertical) > button:not(:first-child)`, which otherwise squares one side. */
+headerbar button:not(.mak-x), headerbar menubutton > button:not(.mak-x),
+headerbar dropdown > button:not(.mak-x) {{
+  min-height: {px(tbh)}; min-width: {px(m.tb_btn_minw)}; padding: 0 {px(10)}; margin: 0;
+  border-radius: 999px; border: none; outline: none; color: var(--mak-tb-fg); font-weight: {cw};
+  {"background-color: var(--mak-tb-bg); box-shadow: var(--mak-tb-shadow);" if m.tb_capsule else "background-color: transparent; box-shadow: none;"}
+  background-image: none; transition: background-color 120ms ease-out;
 }}
-headerbar button.image-button, headerbar menubutton.image-button > button, headerbar button.flat.image-button {{ padding: 0; }}
-headerbar button:hover, headerbar menubutton > button:hover {{ background-image: linear-gradient(var(--mak-fill3), var(--mak-fill3)); }}
-headerbar button:active, headerbar menubutton > button:active {{ background-image: linear-gradient(var(--mak-fill2), var(--mak-fill2)); }}
-headerbar button:checked, headerbar menubutton > button:checked {{ background-image: linear-gradient(var(--mak-tb-sel), var(--mak-tb-sel)); }}
-headerbar button:disabled {{ opacity: 0.35; }}
-/* a linked group is one capsule: {px(m.tb_cell)} cells on a {px(m.tb_pitch)} pitch, {px(m.tb_group_pad)} padding */
-headerbar .linked:not(.vertical) {{
-  border-radius: 999px; padding: 0 {px(m.tb_group_pad)};
-  {"background: var(--mak-tb-bg); box-shadow: var(--mak-tb-shadow);" if m.tb_capsule else ""}
+headerbar button.image-button:not(.mak-x), headerbar menubutton.image-button > button:not(.mak-x),
+headerbar menubutton > button.image-button:not(.mak-x) {{ padding: 0; min-width: {px(tbh)}; }}
+
+/* groups: the container is the capsule */
+headerbar .linked:not(.vertical):not(.mak-x), headerbar splitbutton:not(.mak-x) {{
+  border-radius: 999px; padding: 0 {px((tbh - m.tb_cell) / 2)}; border-spacing: {px(m.tb_pitch - m.tb_cell)};
+  {"background-color: var(--mak-tb-bg); box-shadow: var(--mak-tb-shadow);" if m.tb_capsule else ""}
 }}
-headerbar .linked:not(.vertical) > button, headerbar .linked:not(.vertical) > menubutton > button,
-headerbar .linked:not(.vertical) > splitbutton > button {{
-  min-height: {px(m.tb_cell)}; min-width: {px(m.tb_cell)}; margin: {px((tbh - m.tb_cell) / 2)} {px((m.tb_pitch - m.tb_cell) / 2)};
-  box-shadow: none; background-color: transparent; border-radius: 999px;
+headerbar .linked:not(.vertical) > button:not(.mak-x):not(.mak-y),
+headerbar .linked:not(.vertical) > menubutton > button:not(.mak-x):not(.mak-y),
+headerbar .linked:not(.vertical) > dropdown > button:not(.mak-x):not(.mak-y),
+headerbar splitbutton > button:not(.mak-x):not(.mak-y),
+headerbar splitbutton > menubutton > button:not(.mak-x):not(.mak-y) {{
+  min-height: {px(m.tb_cell)}; min-width: {px(m.tb_cell)}; margin: {px((tbh - m.tb_cell) / 2)} 0;
+  padding: 0 {px(4)}; border-radius: 999px; background-color: transparent; box-shadow: none; border: none;
 }}
-headerbar button.suggested-action {{ background: var(--accent-bg-color); color: var(--accent-fg-color); }}
+headerbar splitbutton > separator, headerbar .linked:not(.vertical) > separator {{
+  min-width: 0; margin: 0; background: none; opacity: 0;
+}}
+
+/* states: same overlay everywhere, so hover never changes a shape */
+headerbar button:hover:not(.mak-x), headerbar menubutton > button:hover:not(.mak-x),
+headerbar dropdown > button:hover:not(.mak-x) {{ background-image: linear-gradient(var(--mak-fill3), var(--mak-fill3)); }}
+headerbar button:active:not(.mak-x), headerbar menubutton > button:active:not(.mak-x),
+headerbar dropdown > button:active:not(.mak-x) {{ background-image: linear-gradient(var(--mak-fill2), var(--mak-fill2)); }}
+headerbar button:checked:not(.mak-x), headerbar menubutton > button:checked:not(.mak-x) {{
+  background-image: linear-gradient(var(--mak-tb-sel), var(--mak-tb-sel));
+}}
+headerbar button:disabled:not(.mak-x) {{ opacity: 0.35; background-image: none; }}
+headerbar button.suggested-action:not(.mak-x) {{ background-color: var(--accent-bg-color); color: var(--accent-fg-color); }}
+headerbar:backdrop button:not(.mak-x), headerbar:backdrop menubutton > button:not(.mak-x) {{ color: var(--mak-label3); }}
+
+/* traffic lights never take toolbar styling (no hover pill behind them) */
+headerbar windowcontrols > button:not(.mak-x):not(.mak-y),
+headerbar windowcontrols > button:hover:not(.mak-x):not(.mak-y),
+headerbar windowcontrols > button:active:not(.mak-x):not(.mak-y),
+headerbar windowcontrols > button:checked:not(.mak-x):not(.mak-y),
+headerbar windowcontrols > button:backdrop:not(.mak-x):not(.mak-y),
+windowcontrols > button:hover, windowcontrols > button:active {{
+  min-width: 0; min-height: 0; padding: 0; margin: 0; border: none; outline: none;
+  background: none; background-color: transparent; background-image: none; box-shadow: none;
+}}
+
 headerbar entry, headerbar searchentry, headerbar spinbutton {{
   min-height: {px(tbh)}; border-radius: 999px; background: var(--mak-tb-bg); box-shadow: var(--mak-tb-shadow);
   outline: none; padding: 0 12px;
@@ -273,6 +335,15 @@ searchentry, entry.search {{
 }}
 entry:focus-within, spinbutton:focus-within, searchentry:focus-within, passwordentry:focus-within {{
   outline: {px(m.focus_w)} solid var(--mak-focus); outline-offset: 0;
+}}
+/* Fields inside bars (Files' location/search, toolbar search) are clipped to the bar:
+   an outside ring loses its top and bottom. Draw the ring just inside the edge there. */
+searchentry:focus-within, headerbar entry:focus-within, headerbar searchentry:focus-within,
+toolbarview > .top-bar entry:focus-within, toolbarview > .top-bar searchentry:focus-within,
+searchbar entry:focus-within, searchbar searchentry:focus-within,
+.linked > entry:focus-within, .nautilus-query-editor:focus-within {{
+  outline: none;
+  box-shadow: inset 0 0 0 {px(m.focus_w)} var(--mak-focus);
 }}
 entry > text > placeholder, searchentry > text > placeholder {{ color: var(--mak-placeholder); }}
 entry > text > selection, textview > text > selection {{ background-color: color-mix(in srgb, var(--accent-bg-color) 30%, transparent); }}
@@ -409,8 +480,45 @@ banner > revealer > widget {{ background-color: var(--mak-fill3); }}
 toast {{ border-radius: 999px; }}
 .osd.toolbar, .osd > .toolbar {{ border-radius: 999px; }}
 """)
+    if (prefs or {}).get("window_glass"):
+        out.append(_window_glass(version, L, D))
     # Chrome (GTK 4 since ~M140) draws its WaylandWindowDecorations frame with this stylesheet.
     acc = (prefs or {}).get("chromium_accent", "default")
     out.append(chromium.css(L, acc))
     out.append("@media (prefers-color-scheme: dark) {\n" + chromium.css(D, acc) + "}\n")
     return "".join(out)
+
+
+# Sidebar translucency per version: Tahoe is clearer, Golden Gate more frosted.
+GLASS_ALPHA = {"tahoe": {"light": 0.50, "dark": 0.55}, "goldengate": {"light": 0.68, "dark": 0.70},
+               "mojave": {"light": 0.85, "dark": 0.88}}
+
+
+def _window_glass(version, L, D):
+    """Translucent sidebars over the compositor's frosted wallpaper (mak windowGlass.js).
+
+    The window background goes clear; toolbar views and content panes stay solid, so only
+    sidebars show the glass, as in macOS. Sidebars are full height here: a floating inset
+    sidebar would leave bare wallpaper in the gap around it.
+    """
+    a = GLASS_ALPHA.get(version, GLASS_ALPHA["tahoe"])
+
+    def block(m, mode):
+        side = C.css(m.sidebar_bg, a[mode])
+        return f"""
+window.background.csd:not(.fullscreen), window.background.csd:not(.fullscreen):backdrop {{ background-color: transparent; }}
+window.background.csd toolbarview, window.background.csd .content-pane {{ background-color: {C.css(m.window_bg)}; }}
+/* X11 frames (kitty, xterm…) are GTK 4 windows too: keep them solid. */
+window.ssd-frame, window.csd.ssd-frame, window.ssd-frame:backdrop, window.csd.ssd-frame:backdrop,
+window.background.csd.ssd-frame:not(.fullscreen), window.background.csd.ssd-frame:not(.fullscreen):backdrop {{ background-color: {C.css(m.window_bg)}; }}
+/* Like macOS, an inactive window's sidebar loses its translucency (and the compositor
+   only blurs behind the focused window, which keeps the cost to one blur). */
+.sidebar-pane:backdrop, .sidebar-pane:backdrop:dir(ltr), .sidebar-pane:backdrop:dir(rtl) {{ background-color: {C.css(m.sidebar_bg)}; }}
+window.background.csd .sidebar-pane toolbarview, window.background.csd .sidebar-pane .content-pane {{ background-color: transparent; }}
+.sidebar-pane, .sidebar-pane:backdrop, .sidebar-pane:dir(ltr), .sidebar-pane:dir(rtl), .sidebar-pane.end:dir(ltr) {{
+  background-color: {side}; margin: 0; border-radius: 0;
+  box-shadow: inset -1px 0 {C.css(m.sidebar_border)};
+}}
+"""
+    return ("/* ── window glass: translucent sidebars ─────────────────────────────── */"
+            + block(L, "light") + "@media (prefers-color-scheme: dark) {" + block(D, "dark") + "}\n")

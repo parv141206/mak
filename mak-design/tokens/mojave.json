@@ -1,0 +1,241 @@
+{
+  "version": "mojave",
+  "macos": "10.14",
+  "_base": "goldengate",
+  "_note": "Overrides on top of goldengate.json. Measured from macOS Mojave (10.14) at 1x: small radii, solid surfaces, 12pt lights, 22pt menu rows with a full-width blue highlight. Dock keys are intentionally not overridden.",
+  "font": {
+    "control_label_weight": 400,
+    "title_weight": 600,
+    "headline_weight": 600
+  },
+  "colors": {
+    "light": {
+      "red": "#ff3b30",
+      "orange": "#ff9500",
+      "yellow": "#ffcc00",
+      "green": "#28cd41",
+      "mint": "#00c7be",
+      "teal": "#59adc4",
+      "cyan": "#55bef0",
+      "blue": "#007aff",
+      "accent_blue": "#007aff",
+      "indigo": "#5856d6",
+      "purple": "#af52de",
+      "pink": "#ff2d55",
+      "brown": "#a2845e",
+      "gray": "#8e8e93",
+      "label": "rgba(0,0,0,0.85)",
+      "secondary_label": "rgba(0,0,0,0.5)",
+      "tertiary_label": "rgba(0,0,0,0.26)",
+      "quaternary_label": "rgba(0,0,0,0.1)",
+      "separator": "rgba(0,0,0,0.1)",
+      "control_bg": "#ffffff",
+      "control_fill": "rgba(0,0,0,0.06)",
+      "secondary_fill": "rgba(0,0,0,0.08)",
+      "tertiary_fill": "rgba(0,0,0,0.04)",
+      "window_bg": "#ececec",
+      "content_bg": "#ffffff",
+      "under_page_bg": "#e3e3e3",
+      "alternating_row": "#f4f5f5",
+      "unemphasized_selected_bg": "#dcdcdc",
+      "focus_ring": "rgba(0,122,255,0.5)",
+      "placeholder": "#9c9c9c"
+    },
+    "dark": {
+      "red": "#ff453a",
+      "orange": "#ff9f0a",
+      "yellow": "#ffd60a",
+      "green": "#32d74b",
+      "mint": "#66d4cf",
+      "teal": "#6ac4dc",
+      "cyan": "#5ac8f5",
+      "blue": "#0a84ff",
+      "accent_blue": "#0a84ff",
+      "indigo": "#5e5ce6",
+      "purple": "#bf5af2",
+      "pink": "#ff375f",
+      "brown": "#ac8e68",
+      "gray": "#98989d",
+      "label": "rgba(255,255,255,0.85)",
+      "secondary_label": "rgba(255,255,255,0.55)",
+      "tertiary_label": "rgba(255,255,255,0.25)",
+      "quaternary_label": "rgba(255,255,255,0.1)",
+      "separator": "rgba(255,255,255,0.1)",
+      "control_bg": "#1e1e1e",
+      "control_fill": "rgba(255,255,255,0.12)",
+      "secondary_fill": "rgba(255,255,255,0.1)",
+      "tertiary_fill": "rgba(255,255,255,0.05)",
+      "window_bg": "#323232",
+      "content_bg": "#1e1e1e",
+      "under_page_bg": "#282828",
+      "alternating_row": "rgba(255,255,255,0.04)",
+      "unemphasized_selected_bg": "#464646",
+      "focus_ring": "rgba(10,132,255,0.5)",
+      "placeholder": "#7a7a7a"
+    }
+  },
+  "window": {
+    "corner_radius": 6,
+    "corner_radius_compact_toolbar": 6,
+    "corner_radius_titlebar_only": 6,
+    "corner_radius_utility_panel": 5,
+    "corner_radius_sheet_dialog": 5,
+    "shadow_active": "0 22px 56px 0 rgba(0,0,0,0.38), 0 0 0 1px rgba(0,0,0,0.25)",
+    "shadow_inactive": "0 12px 28px 0 rgba(0,0,0,0.2), 0 0 0 1px rgba(0,0,0,0.2)",
+    "bg_active_light": "#ececec",
+    "bg_active_dark": "#323232",
+    "bg_inactive_light": "#f6f6f6",
+    "bg_inactive_dark": "#2d2d2d"
+  },
+  "titlebar": {
+    "height_toolbar": 52,
+    "height_toolbar_compact": 38,
+    "height_titlebar_only": 28,
+    "title_size": 13,
+    "title_size_toolbar": 13,
+    "title_weight": 500,
+    "title_color_light": "#4d4d4d",
+    "title_color_dark": "rgba(255,255,255,0.85)",
+    "traffic_lights": {
+      "diameter": 10,
+      "gap": 8,
+      "left_inset": 10,
+      "left_inset_toolbar_with_sidebar": 14,
+      "close": "#ff5f57",
+      "minimize": "#ffbd2e",
+      "zoom": "#28c940",
+      "inactive_fill_light": "rgba(0,0,0,0.14)",
+      "inactive_fill_dark": "rgba(255,255,255,0.18)"
+    }
+  },
+  "toolbar": {
+    "button_height": 24,
+    "button_min_width": 32,
+    "icon_size": 16,
+    "item_spacing": 8
+  },
+  "sidebar": {
+    "style": "edge_to_edge",
+    "row_height": 24,
+    "row_radius": 4,
+    "row_font": 13,
+    "icon_size": 16,
+    "bg_light": "#e8e8e8",
+    "bg_dark": "#2a2a2a"
+  },
+  "buttons": {
+    "height": {
+      "mini": 16,
+      "small": 19,
+      "regular": 24,
+      "large": 30,
+      "xlarge": 34
+    },
+    "radius": {
+      "mini": 3,
+      "small": 4,
+      "regular": 5,
+      "large": 6,
+      "xlarge": 7
+    },
+    "font_weight": 400
+  },
+  "text_field": {
+    "height": {
+      "mini": 16,
+      "small": 19,
+      "regular": 24,
+      "large": 28,
+      "xlarge": 32
+    },
+    "radius": {
+      "mini": 2,
+      "small": 3,
+      "regular": 4,
+      "large": 5,
+      "xlarge": 6
+    },
+    "focus_ring_width": 3
+  },
+  "search_field": {
+    "height": 24,
+    "radius": 6
+  },
+  "segmented": {
+    "height": 24,
+    "radius": 5
+  },
+  "popup_button": {
+    "radius": 5
+  },
+  "checkbox": {
+    "size": 14,
+    "radius": 3
+  },
+  "menu": {
+    "corner_radius": 5,
+    "padding_v": 4,
+    "row_inset_h": 0,
+    "row_height": 22,
+    "row_radius": 0,
+    "font_size": 14,
+    "font_weight": 400,
+    "separator_height": 10,
+    "selection": "#0a64d6",
+    "shadow": "0 10px 30px rgba(0,0,0,0.3), 0 0 0 0.5px rgba(0,0,0,0.3)"
+  },
+  "popover": {
+    "corner_radius": 7,
+    "padding": 10
+  },
+  "alert": {
+    "corner_radius": 6,
+    "button_radius": 5
+  },
+  "dialog": {
+    "corner_radius": 6
+  },
+  "tooltip": {
+    "corner_radius": 3
+  },
+  "notification": {
+    "corner_radius": 10
+  },
+  "group_box": {
+    "corner_radius": 5
+  },
+  "form": {
+    "group_radius": 5
+  },
+  "list": {
+    "selection_radius": 0
+  },
+  "menubar": {
+    "item_radius": 4,
+    "font_weight": 400
+  },
+  "dock": {
+    "height": 57,
+    "icon_size": 36,
+    "corner_radius": 15,
+    "padding": [
+      10,
+      8
+    ],
+    "icon_spacing": 9,
+    "bottom_gap": 5,
+    "indicator_size": null,
+    "indicator_color": null,
+    "separator": {
+      "light": "1x41 rgba(60,60,67,0.29) plus-darker",
+      "dark": "1x41 #404042 plus-lighter",
+      "slot_width": 11
+    },
+    "bg_light": "materials.light.glass_small",
+    "bg_dark": "materials.dark.glass_small",
+    "border_light": null,
+    "border_dark": null,
+    "shadow": "0 8px 40px rgba(0,0,0,0.12)",
+    "_src": "Dock/Light|Dark 882x57 (icons 36 on 45px pitch); placed at y=920 in 982 screen -> 5px bottom gap. No running indicators drawn in kit."
+  }
+}

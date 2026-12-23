@@ -151,13 +151,15 @@ export function updateShadowActorStyle(win, actor, borderRadius, shadow, padding
             win.fullscreen);
     const newChildStyle = hideShadowForMaximizedFullscreen
         ? 'opacity: 0;'
+        // The white box is inset 2px (concentric, radius - 2) so its antialiased edge (which the clip effect removes)
+        // sits under the window instead of leaving a 1px gap in the shadow at its edge.
         : `background: white;
-               border-radius: ${adjustedBorderRadius}px;
+               border-radius: ${Math.max(0, adjustedBorderRadius - 2)}px;
                ${boxShadowCss(shadow)};
-               margin: ${top}px
-                       ${right}px
-                       ${bottom}px
-                       ${left}px;`;
+               margin: ${top + 2}px
+                       ${right + 2}px
+                       ${bottom + 2}px
+                       ${left + 2}px;`;
     // Only update style and queue a redraw when the style actually changed.
     if (child.style !== newChildStyle) {
         child.style = newChildStyle;

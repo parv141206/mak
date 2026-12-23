@@ -760,7 +760,10 @@ class MakSettingsBridge:
             except Exception:
                 pass
 
-    def get_chromium_topbar_accent(self): return self._get_s("chromium-topbar-accent", None, None, "default")
+    def get_design_window_glass(self): return self._get_b("design-window-glass", None, None, False)
+    def set_design_window_glass(self, v): self._set_b("design-window-glass", None, None, v)
+
+    def get_chromium_topbar_accent(self): return self._get_s("chromium-topbar-accent", None, None, "accent")
     def set_chromium_topbar_accent(self, v):
         self._set_s("chromium-topbar-accent", None, None, v)
         try:

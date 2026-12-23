@@ -112,6 +112,11 @@ export default class MakExtension extends Extension {
         console.log('[Mak] Unified macOS Experience Suite Enabled successfully.');
     }
 
+    // design.json changed: the shell glass takes its material from the same tokens.
+    _onDesignChanged(_tokens) {
+        try { this._blur?._liquidGlass?._shellGlass?.updateMaterial(); } catch (e) {}
+    }
+
     _designEngineOn() {
         return this._settings.settings_schema.has_key('design-engine') &&
             this._settings.get_boolean('design-engine');

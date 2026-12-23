@@ -24,6 +24,8 @@ mkdir -p "$EXT" "$CONF/autostart"
 rsync -a --delete --exclude 'schemas/gschemas.compiled' --exclude '/design/' \
     "$DIR/mak-extension/" "$EXT/"
 glib-compile-schemas --strict "$EXT/schemas"
+# The settings app reads the repo copy first when run from the checkout: keep it compiled too.
+glib-compile-schemas "$DIR/mak-extension/schemas" 2>/dev/null || true
 # The settings app and gsettings read the global user schema dir: keep that copy in step too.
 mkdir -p "$DATA/glib-2.0/schemas"
 cp "$EXT/schemas/org.gnome.shell.extensions.mak.gschema.xml" "$DATA/glib-2.0/schemas/"

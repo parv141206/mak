@@ -1,3 +1,4 @@
+import Cogl from 'gi://Cogl';
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Mak Topbar Quick Scratchpad & Notes Popover
 // Elegant macOS Notes style popover card with autosave, word count, and quick copy
@@ -226,7 +227,10 @@ export const NotesButton = GObject.registerClass(
                 single_line_mode: false,
                 cursor_visible: true,
             });
-            this._textView.set_style('color: #f5f5f5;');
+            try {
+                const [, fg] = Cogl.Color.from_string('#f5f5f5');
+                this._textView.set_color(fg);
+            } catch (e) { /* default colour */ }
 
             this._textView.connect('text-changed', () => {
                 this._currentText = this._textView.get_text();

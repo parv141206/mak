@@ -287,7 +287,9 @@ export class BlurModule {
                 // When hardware Liquid Glass is active, disable BMS panel & application blur
                 // to avoid double-blur while keeping popup refraction blur active for submenus, context menus, and Alt+Tab
                 panelSettings.set_boolean('blur', false);
-                popupSettings.set_boolean('blur', true);
+                // Liquid glass already draws every menu; a second (BMS) blur pass per popup
+                // doubled the cost and fought over the same actors' styles.
+                popupSettings.set_boolean('blur', false);
                 popupSettings.set_boolean('static-blur', false);
                 popupSettings.set_string('pipeline', 'pipeline_liquid_glass');
                 try {

@@ -341,12 +341,6 @@
 
 /* ── Quick Settings Control Center Floating Individual Liquid Glass Pills ─── */
 /* Outer background is completely transparent so each pod floats as an independent pill */
-.quick-settings-menu,
-.quick-settings-menu .popup-menu-content,
-.quick-settings-menu .popup-menu-boxpointer,
-.popup-menu-boxpointer:has(.quick-settings),
-.popup-menu-content:has(.quick-settings),
-.popup-menu:has(.quick-settings),
 .liquid-glass-qs-root,
 .liquid-glass-qs-root .popup-menu-content,
 .liquid-glass-qs-root .popup-menu-boxpointer,

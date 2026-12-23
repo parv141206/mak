@@ -1757,9 +1757,6 @@
 }
 
 /* Explicit full transparency for Command Center popup container - no solid box or rim */
-.popup-menu-boxpointer:has(.quick-settings),
-.popup-menu-content:has(.quick-settings),
-.popup-menu:has(.quick-settings),
 .liquid-glass-qs-root,
 .liquid-glass-qs-root .popup-menu-content,
 .liquid-glass-qs-root .popup-menu-boxpointer {
@@ -1843,48 +1840,7 @@
     font-weight: 600 !important;
 }
 
-.quick-settings .quick-toggle:checked,
-.quick-settings .quick-toggle-has-menu:checked,
-.quick-toggle-menu .quick-toggle:checked,
-.quick-toggle-menu .quick-toggle-has-menu:checked {
-    background-color: -st-accent-color !important;
-    color: #ffffff !important;
-}
-
-.quick-settings .quick-toggle:checked StLabel,
-.quick-settings .quick-toggle:checked StIcon,
-.quick-settings .quick-toggle:checked .quick-toggle-icon,
-.quick-settings .quick-toggle-has-menu:checked StLabel,
-.quick-settings .quick-toggle-has-menu:checked StIcon,
-.quick-settings .quick-toggle-has-menu:checked .quick-toggle-icon,
-.quick-settings .quick-toggle-has-menu:checked .quick-toggle-title,
-.quick-settings .quick-toggle-has-menu:checked .quick-toggle-subtitle {
-    color: #ffffff !important;
-}
-
-.light-mode .quick-settings .quick-toggle:not(:checked),
-.light-mode .quick-settings .quick-toggle-has-menu:not(:checked),
-.light-mode .quick-toggle-menu .quick-toggle:not(:checked),
-.light-mode .quick-toggle-menu .quick-toggle-has-menu:not(:checked) {
-    background-color: rgba(0, 0, 0, 0.08) !important;
-    color: #1d1d1f !important;
-}
-
-.light-mode .quick-settings .quick-toggle:not(:checked) StLabel,
-.light-mode .quick-settings .quick-toggle:not(:checked) StIcon,
-.light-mode .quick-settings .quick-toggle:not(:checked) .quick-toggle-icon,
-.light-mode .quick-settings .quick-toggle-has-menu:not(:checked) StLabel,
-.light-mode .quick-settings .quick-toggle-has-menu:not(:checked) StIcon,
-.light-mode .quick-settings .quick-toggle-has-menu:not(:checked) .quick-toggle-icon,
-.light-mode .quick-settings .quick-toggle-has-menu:not(:checked) .quick-toggle-title,
-.light-mode .quick-settings .quick-toggle-has-menu:not(:checked) .quick-toggle-subtitle {
-    color: #1d1d1f !important;
-}
-
-.light-mode .quick-settings .quick-toggle:not(:checked):hover,
-.light-mode .quick-settings .quick-toggle-has-menu:not(:checked):hover {
-    background-color: rgba(0, 0, 0, 0.14) !important;
-}
+/* Quick Settings toggles are styled by the design engine (shell-*.css). */
 
 /* Plain calendar days; today and interactive states keep their theme style. */
 .liquid-glass-transparent .calendar-day:not(.calendar-today):not(:hover):not(:active):not(:focus):not(:checked) {
@@ -3486,3 +3442,21 @@
 }
 
 
+
+/* GNOME System Monitor in the menu bar: tighter, so the right half of the bar (GNOME
+   gives each side at most half the width) still fits mak's items. A small minimum width
+   keeps the readouts from jittering as the numbers change. */
+#panel .system-monitor-stat-section { padding: 0 4px; }
+#panel .system-monitor-stat-section-label { min-width: 2.2em; margin-left: 2px; }
+
+/* Global menu: keyboard shortcut column */
+.mak-menu-accel { margin-left: 28px; opacity: 0.5; }
+.popup-menu-item:insensitive .mak-menu-accel { opacity: 0.3; }
+
+/* Mak Stats: compact CPU / MEM / temperature readout (iStat Menus style) */
+#panel .mak-stats-box { spacing: 9px; }
+#panel .mak-stats-cell { spacing: 3px; }
+#panel .mak-stats-caption { font-size: 8px; font-weight: 700; letter-spacing: 0.3px; opacity: 0.6; }
+#panel .mak-stats-num { font-size: 12px; font-weight: 500; font-feature-settings: "tnum"; min-width: 2.1em; text-align: right; }
+.mak-stats-heading { font-weight: 700; font-size: 12px; opacity: 0.6; }
+.mak-stats-value { margin-left: 28px; opacity: 0.65; font-feature-settings: "tnum"; }

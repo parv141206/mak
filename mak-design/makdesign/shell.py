@@ -57,6 +57,18 @@ def tokens(version, prefs=None):
         "slider": {"track": g.slider_track, "knob_w": g.slider_knob_w, "knob_h": g.slider_knob_h},
         "button": {"h": g.btn_h["regular"], "radius": g.btn_radius["regular"], "large_h": g.btn_h["large"]},
         "group": {"radius": g.group_radius},
+        # The shared shell glass under every popup surface (ShellGlass in the extension).
+        # Tahoe: clear, strongly saturated, visible lensing. Golden Gate: frostier (heavier
+        # blur), calmer saturation, more uniform refraction and a brighter specular rim.
+        "shell_glass": ({"blur": 24, "saturation": 1.7, "displacement": 20, "ior": 1.45, "max_z": 18,
+                         "rim": 0.55, "rim_width": 1.2, "shadow_radius": 34, "shadow_intensity": 0.16}
+                        if version == "tahoe" else
+                        # Mojave: plain vibrancy (blur + saturation), no lensing or rim.
+                        {"blur": 30, "saturation": 1.6, "displacement": 0, "ior": 1.0, "max_z": 1,
+                         "rim": 0.0, "rim_width": 1.0, "shadow_radius": 30, "shadow_intensity": 0.2}
+                        if version == "mojave" else
+                        {"blur": 34, "saturation": 1.25, "displacement": 11, "ior": 1.35, "max_z": 14,
+                         "rim": 0.75, "rim_width": 1.0, "shadow_radius": 40, "shadow_intensity": 0.22}),
         "light": _mode(L), "dark": _mode(D),
     }
 

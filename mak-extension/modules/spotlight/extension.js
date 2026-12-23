@@ -831,13 +831,7 @@ export default class SearchBar extends Extension {
         }
 
         if (key === Clutter.KEY_Return || key === Clutter.KEY_KP_Enter) {
-          const targetIndex =
-            this._selectedIndex > -1 ? this._selectedIndex : 0;
-          if (this._results.length > 0) {
-            this._activateResult(targetIndex);
-          } else {
-            this._queueFirstResultActivation();
-          }
+          this._onEnter();
           return Clutter.EVENT_STOP;
         }
 
@@ -866,6 +860,17 @@ export default class SearchBar extends Extension {
       () => this._onTextChanged(),
       this,
     );
+    // With an input method active, Clutter routes Return through the IM and ClutterText
+    // turns it into "activate" without ever emitting key-press-event, so Enter must be
+    // handled here too. (When key-press-event does see Return it stops the event, and
+    // "activate" is not emitted: no double activation.)
+    this._entry.clutter_text.connectObject(
+      "activate",
+      () => {
+        if (this._searchOpen) this._onEnter();
+      },
+      this,
+    );
 
     Main.layoutManager.addChrome(this._container);
     if (this._spotlightGlass) {
@@ -876,7 +881,7 @@ export default class SearchBar extends Extension {
     this._container.connect('notify::opacity', () => {
       if (this._spotlightGlass) {
         this._spotlightGlass.opacity = this._container.opacity;
-        if (this._container.opacity === 0) this._spotlightGlass.hide();
+        if (this._container.opacity === 0 || this._shellGlassOwnsCached) this._spotlightGlass.hide();
         else if (this._container.visible) this._spotlightGlass.show();
       }
     });
@@ -1014,6 +1019,10 @@ export default class SearchBar extends Extension {
       this._makSettings = new Gio.Settings({ schema_id: "org.gnome.shell.extensions.mak" });
       this._makSettings.connectObject(
         "changed::spotlight-liquid-glass",
+        () => this._updateTheme(),
+        "changed::design-shell-glass",
+        () => this._updateTheme(),
+        "changed::design-engine",
         () => this._updateTheme(),
         "changed::spotlight-blur-radius",
         () => this._updateTheme(),
@@ -1534,6 +1543,15 @@ export default class SearchBar extends Extension {
         // The process may already have exited.
       }
       this._fileSearchProcess = null;
+    }
+  }
+
+  _onEnter() {
+    const targetIndex = this._selectedIndex > -1 ? this._selectedIndex : 0;
+    if (this._results.length > 0) {
+      this._activateResult(targetIndex);
+    } else {
+      this._queueFirstResultActivation();
     }
   }
 
@@ -3907,7 +3925,10 @@ export default class SearchBar extends Extension {
   }
 
   _activateWindow(window) {
-    const timestamp = global.get_current_time();
+    // Outside an input event get_current_time() is 0, which focus-stealing prevention
+    // rejects (the window would not raise and its workspace would not switch).
+    const timestamp =
+      global.get_current_time() || global.display.get_current_time_roundtrip();
     const shellApp = this._windowTracker.get_window_app(window);
 
     if (shellApp?.activate_window) {
@@ -4353,8 +4374,24 @@ export default class SearchBar extends Extension {
     );
   }
 
+  // With mak's design engine and shell glass on, Spotlight is one more shell surface: the
+  // shared ShellGlass draws its backdrop and the design CSS its material, so its own glass
+  // stays off.
+  _shellGlassOwns() {
+    try {
+      const mak = new Gio.Settings({ schema_id: "org.gnome.shell.extensions.mak" });
+      return mak.get_boolean("design-engine") && mak.get_boolean("design-shell-glass");
+    } catch (_e) {
+      return false;
+    }
+  }
+
   _syncSpotlightGlass() {
     if (!this._spotlightGlass || !this._container) return;
+    if (this._shellGlassOwnsCached) {
+      if (this._spotlightGlass.visible) this._spotlightGlass.hide();
+      return;
+    }
     if (!this._container.visible || this._container.opacity === 0) {
       if (this._spotlightGlass.visible) this._spotlightGlass.hide();
       return;
@@ -4483,7 +4520,17 @@ export default class SearchBar extends Extension {
       isGlassActive = makSettings.get_boolean("spotlight-liquid-glass");
     } catch (_e) {}
 
-    if (isGlassActive) {
+    this._shellGlassOwnsCached = this._shellGlassOwns();
+    if (this._shellGlassOwnsCached) {
+      this._container.remove_style_class_name("liquid-glass-transparent");
+      this._materialLayer.remove_style_class_name("liquid-glass-transparent");
+      this._materialLayer.set_style(null);
+      this._spotlightGlass?.hide();
+      isGlassActive = true; // keeps the old blur/refraction effects off below
+      for (const eff of [this._spotlightBlurEffect, this._spotlightRefractionEffect]) {
+        try { eff?.set_enabled(false); } catch (_e) {}
+      }
+    } else if (isGlassActive) {
       this._container.add_style_class_name("liquid-glass-transparent");
       this._materialLayer.add_style_class_name("liquid-glass-transparent");
       this._materialLayer.set_style(

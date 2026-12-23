@@ -6,13 +6,15 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
 import { ClipShadowEffect } from '../effect/clip_shadow_effect.js';
 import { RoundedCornersEffect } from '../effect/rounded_corners_effect.js';
-import { CLIP_SHADOW_EFFECT, ROUNDED_CORNERS_EFFECT, } from '../utils/constants.js';
+import { CLIP_SHADOW_EFFECT, ROUNDED_CORNERS_EFFECT, SHADOW_PADDING, } from '../utils/constants.js';
 import { logDebug } from '../utils/log.js';
 import { getPref } from '../utils/settings.js';
 import { hasMetaWindow } from '../utils/types.js';
+import { destroyRim, updateRim } from './rim.js';
 import { computeBounds, computeShadowActorOffset, computeWindowContentsOffset, getRoundedCornersCfg, getRoundedCornersEffect, isChromium, shouldEnableEffect, unwrapActor, updateShadowActorStyle, } from './utils.js';
 /**
  * Per-actor queue lock to run event handlers one after another and avoid
@@ -92,6 +94,7 @@ export function onRemoveEffect(actor) {
     for (const binding of actor.rwcCustomData?.propertyBindings || []) {
         binding.unbind();
     }
+    destroyRim(actor);
     // Remove shadow actor
     const shadow = actor.rwcCustomData?.shadow;
     if (shadow) {
@@ -213,11 +216,20 @@ function refreshShadow(actor) {
     const shadow = actor.rwcCustomData?.shadow;
     if (!shadow)
         return;
-    const shadowSettings = win.appears_focused
-        ? getPref('focused-shadow')
-        : getPref('unfocused-shadow');
+    // Rebuilding a blurred St box-shadow is a CPU blur over the whole window, so doing it
+    // on every focus change made app switching stutter. Keep one (focused) shadow texture
+    // and only fade it for inactive windows; the style string is unchanged, so St reuses it.
+    const focused = getPref('focused-shadow');
+    const unfocused = getPref('unfocused-shadow');
     const { borderRadius, padding } = getRoundedCornersCfg(win);
-    updateShadowActorStyle(win, shadow, borderRadius, shadowSettings, padding);
+    updateShadowActorStyle(win, shadow, borderRadius, focused, padding);
+    const ratio = focused.opacity > 0 ? Math.min(1, unfocused.opacity / focused.opacity) : 1;
+    shadow.remove_transition('opacity');
+    shadow.ease({
+        opacity: Math.round(255 * (win.appears_focused ? 1 : ratio)),
+        duration: 150,
+        mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+    });
 }
 /**
  * Refresh rounded corners state and settings for a window.
@@ -268,9 +280,34 @@ function updateEffect(actor) {
     }
     const cfg = getRoundedCornersCfg(win);
     const windowContentOffset = computeWindowContentsOffset(win);
-    effect.updateUniforms(cfg, computeBounds(actor, windowContentOffset));
+    // X11 windows inside a mutter frame (kitty, xterm…): the client area reaches the
+    // effect with alpha 0 (the 24-bit client inside the 32-bit frame pixmap; mutter makes it
+    // opaque later), so the border must not be masked by content alpha there.
+    effect.contentAlphaMask = (win.get_client_type?.() === Meta.WindowClientType.X11 && win.decorated) ? 0 : 1;
+    const bounds = computeBounds(actor, windowContentOffset);
+    effect.useRim = true;
+    effect.updateUniforms(cfg, bounds);
+    try {
+        const c = cfg.borderColor;   // [r, g, b, a] 0..1
+        const inner = c ? `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${c[3]})` : null;
+        updateRim(actor, effect, inner);
+    } catch (e) {
+        console.error('[mak rim]', e);
+    }
     const shadow = windowInfo.shadow;
-    const offsets = computeShadowActorOffset(windowContentOffset);
+    // Place the shadow from the very rect the clip uses (in the window actor's space: the
+    // clipped surface can sit offset inside it, as X11 frames do), so the shadow's cut-out
+    // always matches the visible window instead of leaving a halo round it.
+    let offsets = computeShadowActorOffset(windowContentOffset);
+    try {
+        const target = effect.actor ?? actor;
+        const tx = target === actor ? 0 : target.x, ty = target === actor ? 0 : target.y;
+        const left = tx + bounds.x1 - 1, top = ty + bounds.y1 - 1;
+        const w = bounds.x2 - bounds.x1 + 1, h = bounds.y2 - bounds.y1 + 1;
+        if (w > 0 && h > 0)
+            offsets = [left - SHADOW_PADDING, top - SHADOW_PADDING,
+                w + 2 * SHADOW_PADDING - actor.get_width(), h + 2 * SHADOW_PADDING - actor.get_height()];
+    } catch (_e) {}
     const constraints = shadow.get_constraints();
     constraints.forEach((constraint, i) => {
         if (constraint instanceof Clutter.BindConstraint) {

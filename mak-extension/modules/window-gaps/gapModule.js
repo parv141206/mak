@@ -190,7 +190,41 @@ export class WindowGapModule {
             this._gapManager.rebuild();
         });
 
+        // The menu bar height follows the design tokens; keep the reserved edge in step.
+        this._panelId = Main.panel.connect('notify::height', () => {
+            if (this._panelIdle) return;
+            this._panelIdle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._panelIdle = 0;
+                this._gapManager?.rebuild();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+
         this._gapManager.rebuild();
+
+        // Super+Down on a window that was maximized from the start (kitty under X11) can
+        // "restore" to a 0x0 saved rect and vanish. Give it a sensible floating size instead.
+        this._sizeId = global.window_manager.connect('size-changed', (_wm, actor) => {
+            try {
+                const w = actor?.meta_window;
+                if (!w || w.fullscreen || w.maximized_horizontally || w.maximized_vertically)
+                    return;
+                if (w.get_window_type() !== Meta.WindowType.NORMAL)
+                    return;
+                const r = w.get_frame_rect();
+                if (r.width >= 160 && r.height >= 120)
+                    return;
+                const wa = w.get_work_area_current_monitor();
+                const W = Math.round(wa.width * 0.55), H = Math.round(wa.height * 0.6);
+                GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                    try {
+                        w.move_resize_frame(true, wa.x + Math.round((wa.width - W) / 2),
+                            wa.y + Math.round((wa.height - H) / 2), W, H);
+                    } catch (e) {}
+                    return GLib.SOURCE_REMOVE;
+                });
+            } catch (e) {}
+        });
     }
 
     rebuild() {
@@ -202,6 +236,18 @@ export class WindowGapModule {
     }
 
     disable() {
+        if (this._sizeId) {
+            global.window_manager.disconnect(this._sizeId);
+            this._sizeId = 0;
+        }
+        if (this._panelId) {
+            Main.panel.disconnect(this._panelId);
+            this._panelId = 0;
+        }
+        if (this._panelIdle) {
+            GLib.source_remove(this._panelIdle);
+            this._panelIdle = 0;
+        }
         if (this._settingsId) {
             this._settings.disconnect(this._settingsId);
             this._settingsId = 0;

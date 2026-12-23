@@ -213,6 +213,9 @@ export class TopBarModule {
             this._enableClipboardButton();
         }
 
+        if (this._getBool('topbar-stats', true))
+            this._enableStats();
+
         // 7c. Dynamic Island
         if (this._settings.get_boolean('dynamic-island-enabled')) {
             this._enableDynamicIsland();
@@ -288,6 +291,10 @@ export class TopBarModule {
             } else if (key === 'topbar-bluetooth-battery') {
                 if (this._settings.get_boolean('topbar-bluetooth-battery')) this._enableBluetoothBattery();
                 else this._disableBluetoothBattery();
+                this._applyRightBoxOrder();
+            } else if (key === 'topbar-stats') {
+                if (this._getBool('topbar-stats', true)) this._enableStats();
+                else this._disableStats();
                 this._applyRightBoxOrder();
             } else if (key === 'topbar-caffeine') {
                 if (this._settings.get_boolean('topbar-caffeine')) this._enableCaffeineButton();
@@ -471,6 +478,34 @@ export class TopBarModule {
         if (this._spotlightBtn) {
             try { this._spotlightBtn.destroy(); } catch (e) {}
             this._spotlightBtn = null;
+        }
+    }
+
+    _getBool(key, def) {
+        try {
+            return this._settings.settings_schema.has_key(key) ? this._settings.get_boolean(key) : def;
+        } catch (e) {
+            return def;
+        }
+    }
+
+    async _enableStats() {
+        if (this._statsBtn) return;
+        try {
+            const { StatsIndicator } = await import(`./statsIndicator.js?v=${Date.now()}`);
+            if (this._statsBtn) return;
+            this._statsBtn = new StatsIndicator();
+            Main.panel.addToStatusArea('MakStats', this._statsBtn, 0, 'right');
+            this._applyRightBoxOrder();
+        } catch (err) {
+            console.warn('[Mak TopBar] Could not add stats:', err);
+        }
+    }
+
+    _disableStats() {
+        if (this._statsBtn) {
+            try { this._statsBtn.destroy(); } catch (e) {}
+            this._statsBtn = null;
         }
     }
 
@@ -704,6 +739,7 @@ export class TopBarModule {
             if (!rightBox) return;
 
             let order = [
+                'MakStats',
                 'system-monitor',
                 'MakUserSwitcher',
                 'keyboard',
@@ -722,7 +758,7 @@ export class TopBarModule {
             if (this._settings?.settings_schema?.has_key('topbar-right-box-order')) {
                 const customOrder = this._settings.get_strv('topbar-right-box-order');
                 if (Array.isArray(customOrder) && customOrder.length > 0) {
-                    order = customOrder;
+                    order = customOrder.includes('MakStats') ? customOrder : ['MakStats', ...customOrder];
                 }
             }
 
@@ -943,6 +979,7 @@ export class TopBarModule {
         this._disableCaffeineButton();
         this._disablePowerSaverButton();
         this._disableMacBattery();
+        this._disableStats();
         this._disableControlCenterButton();
         this._disableMakQuickSettingsButton();
         this._disableClipboardButton();

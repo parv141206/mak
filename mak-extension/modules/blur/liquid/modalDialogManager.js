@@ -110,6 +110,8 @@ export class ModalDialogManager {
         const isGlassEnabled = getMakBool('blur-liquid-glass', true);
         if (!isGlassEnabled) return;
 
+        // GNOME 51: some dialog layouts are plain Clutter actors (no St API).
+        if (typeof cardActor?.add_style_class_name !== 'function') return;
         cardActor.add_style_class_name('liquid-glass-transparent');
 
         const tintColor = getMakStr('menu-tint-color', '#ffffff');

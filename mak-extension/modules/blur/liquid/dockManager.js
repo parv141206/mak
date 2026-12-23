@@ -187,7 +187,13 @@ export class DashManager {
         this._stableDeltaW = this._stableDeltaH = undefined;
         this._lastHidden = undefined;
         this.targetActor.add_style_class_name('liquid-glass-transparent');
-        this._dockParent = this.targetActor.get_parent();
+        // Only mark the dock's own container. When the dock sits directly in Main.uiGroup the
+        // class would land on the root of every popup, and `.liquid-glass-transparent .x`
+        // rules would then strip the background of every menu and Quick Settings.
+        const parent = this.targetActor.get_parent();
+        const isRoot = parent === Main.layoutManager.uiGroup || parent === global.stage ||
+            parent === Main.layoutManager.modalDialogGroup;
+        this._dockParent = parent && !isRoot ? parent : null;
         if (this._dockParent) {
             this._dockParent.add_style_class_name('liquid-glass-transparent');
         }

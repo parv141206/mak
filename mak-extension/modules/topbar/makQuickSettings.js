@@ -142,6 +142,7 @@ export const MakQuickSettingsButton = GObject.registerClass(
             }));
 
             const accents = [
+                { key: 'accent', color: '-st-accent-color', tooltip: 'Match Accent Color' },
                 { key: 'default', color: '#3c3c43', tooltip: 'Default System' },
                 { key: 'blue', color: '#2563eb', tooltip: 'Ocean Blue' },
                 { key: 'teal', color: '#0d9488', tooltip: 'Teal Wave' },
@@ -153,7 +154,7 @@ export const MakQuickSettingsButton = GObject.registerClass(
 
             const accentRow = new St.BoxLayout({ orientation: Clutter.Orientation.HORIZONTAL, style_class: 'mak-qs-accent-row' });
             this._accentButtons = {};
-            const currAccent = this._settings.get_string('chromium-topbar-accent') || 'default';
+            const currAccent = this._settings.get_string('chromium-topbar-accent') || 'accent';
 
             accents.forEach(a => {
                 const btn = new St.Button({
@@ -312,6 +313,9 @@ export const MakQuickSettingsButton = GObject.registerClass(
                 if (k === key) this._accentButtons[k].add_style_class_name('active');
                 else this._accentButtons[k].remove_style_class_name('active');
             });
+            // The design engine regenerates the GTK CSS itself when the key changes.
+            if (this._settings.get_boolean('design-engine'))
+                return;
             const script = GLib.build_filenamev([GLib.get_home_dir(), 'projects', 'mak', 'mak-app', 'theme_manager.py']);
             Util.spawnCommandLine(`python3 "${script}" --accent "${key}"`);
         }
