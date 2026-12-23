@@ -74,7 +74,9 @@ def css(m, accent="default"):
     CB, CGAP = 16, 6
     cb_m = (gap - CGAP - (CB - d)) / 2
     hb_h = m.titlebar_h_plain if m.version == "mojave" else max(m.titlebar_h_plain, 32)
-    hb_pad = max(max(m.tl_left_plain, 18) + 2 - cb_m - (CB - d) / 2, 0)
+    cb_mr = 8  # breathing room after the zoom light (PWA app icon / title)
+    cb_ml = 2 * cb_m - cb_mr
+    hb_pad = max(max(m.tl_left_plain, 18) - 1 - cb_ml - (CB - d) / 2, 0)
     # Chrome reads the selection colour by drawing GTK's `selection` background onto a clear
     # surface: a translucent tint comes out nearly invisible. Give it a solid accent wash.
     page = C.flatten(m.content_bg, "#000000" if dark else "#ffffff")
@@ -93,7 +95,7 @@ textview.view.chromium text.chromium selection.chromium, label.chromium selectio
 {",\n".join(hb)} {{ min-height: {hb_h:g}px; padding: 0 {hb_pad:g}px; }}
 {",\n".join(h + " .title" for h in hb)} {{ font-weight: {m.title_weight_bar}; color: {C.css(m.label)}; }}
 {sel()} {{
-  min-width: {d:g}px; min-height: {d:g}px; padding: 0; margin: 0 {cb_m:g}px;
+  min-width: {d:g}px; min-height: {d:g}px; padding: 0; margin: 0 {cb_mr:g}px 0 {cb_ml:g}px;  /* pull left only: the last button keeps its right edge, so PWA icons don't overlap */
   border-radius: 999px; border: none; box-shadow: none; outline: none;
   background-repeat: no-repeat; background-position: center;
   color: transparent; font-size: 0; -gtk-icon-source: none; -gtk-icon-shadow: none;

@@ -295,6 +295,13 @@ button:active {{ background-image: linear-gradient(var(--mak-btn-pressed), var(-
 button:checked {{ background-color: var(--mak-btn-on); }}
 button:disabled {{ opacity: 0.45; }}
 button.flat, button.image-button.flat, menubutton.flat > button {{ background: transparent; box-shadow: none; }}
+/* Colour swatches (GNOME Settings accent picker & co.) carry their colour in --accent-bg-color:
+   the generic button fill above would turn them all grey. */
+button.accent-button, button.accent-button:hover, button.accent-button:checked, button.accent-button:active {{
+  background: var(--accent-bg-color); background-clip: content-box; padding: 3px; border-radius: 9999px;
+  min-width: 24px; min-height: 24px; box-shadow: none; border: none; outline: none;
+}}
+button.accent-button:checked {{ box-shadow: 0 0 0 3px var(--accent-bg-color); }}
 button.flat:hover, menubutton.flat > button:hover {{ background-color: var(--mak-fill3); }}
 button.flat:checked, menubutton.flat > button:checked {{ background-color: var(--mak-btn-on); }}
 button.suggested-action, button.default, menubutton.suggested-action > button {{

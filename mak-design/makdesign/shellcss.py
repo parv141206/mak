@@ -215,7 +215,7 @@ def emit(version, mode, prefs=None):
     w(f"""
 .quick-settings {{
   background-color: {pop_bg}; border: 1px solid {border}; border-radius: {p(qs_r + 6)};
-  padding: 14px; box-shadow: {sh(m.popover_shadow)};
+  padding: 14px; box-shadow: {sh(m.popover_shadow)}; min-width: 340px;
 }}
 .quick-settings-grid {{ spacing-rows: 10px; spacing-columns: 10px; }}
 .quick-settings .quick-toggle, .quick-settings .quick-toggle:checked {{
@@ -223,9 +223,9 @@ def emit(version, mode, prefs=None):
   border: 1px solid {mod_border}; box-shadow: none; font-weight: 600; transition-duration: 100ms;
 }}
 .quick-settings .quick-toggle:hover, .quick-settings .quick-toggle:checked:hover {{ background-color: {mod_hover}; color: {label}; }}
-.quick-settings .quick-toggle > StBoxLayout {{ spacing: 10px; padding: 0 9px; }}
+.quick-settings .quick-toggle > StBoxLayout {{ spacing: 8px; padding: 0 7px; }}
 .quick-settings .quick-toggle .quick-toggle-icon {{
-  icon-size: 16px; padding: 9px; border-radius: 999px; background-color: {circle}; color: {label};
+  icon-size: 16px; padding: 8px; border-radius: 999px; background-color: {circle}; color: {label};
 }}
 .quick-settings .quick-toggle:checked .quick-toggle-icon,
 .quick-settings .quick-toggle-has-menu:checked .quick-toggle-icon {{ background-color: {on_circle}; color: {on_glyph}; }}
@@ -242,7 +242,7 @@ def emit(version, mode, prefs=None):
 .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button, .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:checked,
 .quick-settings .quick-toggle-has-menu:checked .quick-toggle-menu-button {{
   background-color: transparent; color: {label2}; border-radius: 0 {p(pill)} {p(pill)} 0; border: none; box-shadow: none;
-  padding: 0 12px 0 6px;
+  padding: 0 10px 0 4px; min-width: 16px; width: 16px;  /* .icon-button's 38px min-width squeezed the title to '…' */
 }}
 .quick-settings .quick-toggle-has-menu:hover {{ background-color: {mod_hover}; }}
 .quick-settings .quick-toggle-has-menu .quick-toggle-menu-button:hover {{ color: {label}; background-color: transparent; }}

@@ -1,9 +1,8 @@
 /** @file Provides functions for handling shadows during workspace switching. */
 import Clutter from 'gi://Clutter';
 import { getRoundedCornersEffect } from '../manager/utils.js';
-import { SHADOW_PADDING } from '../utils/constants.js';
 import { hasMetaWindow } from '../utils/types.js';
-import { ClipShadowEffect } from '../effect/clip_shadow_effect.js';
+import St from 'gi://St';
 /**
  * Add shadows to windows when switching workspaces.
  * @param self - The workspace animation controller.
@@ -38,18 +37,21 @@ export function addShadowsInWorkspaceSwitch(self) {
                 if (!(shadow && enabled && win)) {
                     continue;
                 }
-                // Clone the shadow actor and set its dimensions to match the
-                // window actor size.
-                const shadowClone = new Clutter.Clone({
-                    source: shadow,
+                // Build a fresh shadow instead of a Clutter.Clone of the live one: a clone
+                // re-paints the source's offscreen-clipped texture scaled to the clone box,
+                // which showed up as hard dark bands mid-swipe. Same style (radius + blur), no
+                // white footprint box (the window covers that area anyway).
+                const style = (shadow.first_child?.style ?? '')
+                    .replace(/background:\s*[^;]+;/, 'background: transparent;');
+                const shadowClone = new St.Bin({
+                    child: new St.Widget({ style, x_expand: true, y_expand: true }),
+                    x: clone.x + shadow.x - actor.x,
+                    y: clone.y + shadow.y - actor.y,
+                    width: shadow.width,
+                    height: shadow.height,
+                    reactive: false,
+                    style: shadow.style ?? '',  // the SHADOW_PADDING inset
                 });
-                const frameRect = win.get_frame_rect();
-                shadowClone.width = frameRect.width + SHADOW_PADDING * 2;
-                shadowClone.height = frameRect.height + SHADOW_PADDING * 2;
-                shadowClone.x =
-                    clone.x + frameRect.x - actor.x - SHADOW_PADDING;
-                shadowClone.y =
-                    clone.y + frameRect.y - actor.y - SHADOW_PADDING;
                 // Compatibility with Desktop Cube
                 const notifyId = clone.connect('notify::translation-z', () => {
                     shadowClone.translationZ = clone.translationZ - 0.05;
@@ -62,7 +64,6 @@ export function addShadowsInWorkspaceSwitch(self) {
                 // them, as you can see at the top of this function.
                 // A clone does not reliably carry the source's clip effect; without it the
                 // shadow's light interior shows through translucent windows as dark bands.
-                shadowClone.add_effect(new ClipShadowEffect());
                 clone.shadowClone = shadowClone;
                 clone.bind_property('visible', shadowClone, 'visible', 0);
                 workspace.insert_child_below(shadowClone, clone);
