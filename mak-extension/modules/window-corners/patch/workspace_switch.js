@@ -3,6 +3,7 @@ import Clutter from 'gi://Clutter';
 import { getRoundedCornersEffect } from '../manager/utils.js';
 import { hasMetaWindow } from '../utils/types.js';
 import St from 'gi://St';
+import { ClipShadowEffect } from '../effect/clip_shadow_effect.js';
 /**
  * Add shadows to windows when switching workspaces.
  * @param self - The workspace animation controller.
@@ -11,6 +12,12 @@ export function addShadowsInWorkspaceSwitch(self) {
     for (const monitor of self._switchData.monitors) {
         for (const workspace of monitor._workspaceGroups) {
             const windowRecords = workspace._windowRecords;
+            // Each workspace clips at the screen edge, which sliced the shadow of any window
+            // near the edge into a hard line mid-swipe. Let shadows spill into the gap
+            // between workspaces (GNOME spaces them ~100px apart).
+            const spill = 64;
+            workspace.clip_to_allocation = false;
+            workspace.set_clip(-spill, -spill, workspace.width + 2 * spill, workspace.height + 2 * spill);
             // Switching workspaces messes with the window stacking order,
             // so the shadows need to be restacked in order to always be
             // behind the window.
@@ -34,15 +41,18 @@ export function addShadowsInWorkspaceSwitch(self) {
                 // Skip windows that don't have a shadow or an enabled RWC effect.
                 const shadow = actor.rwcCustomData?.shadow;
                 const enabled = getRoundedCornersEffect(actor)?.enabled;
-                if (!(shadow && enabled && win)) {
+                if (!(shadow && enabled && win) || win.minimized || !actor.visible ||
+                    actor.opacity === 0 || !shadow.visible || shadow.width < 1) {
                     continue;
                 }
                 // Build a fresh shadow instead of a Clutter.Clone of the live one: a clone
                 // re-paints the source's offscreen-clipped texture scaled to the clone box,
                 // which showed up as hard dark bands mid-swipe. Same style (radius + blur), no
                 // white footprint box (the window covers that area anyway).
-                const style = (shadow.first_child?.style ?? '')
-                    .replace(/background:\s*[^;]+;/, 'background: transparent;');
+                // Keep the white footprint and cut it with the clip effect (as the live
+                // shadow does): a bare box-shadow would show its grey interior wherever the
+                // window itself isn't painted.
+                const style = shadow.first_child?.style ?? '';
                 const shadowClone = new St.Bin({
                     child: new St.Widget({ style, x_expand: true, y_expand: true }),
                     x: clone.x + shadow.x - actor.x,
@@ -64,6 +74,7 @@ export function addShadowsInWorkspaceSwitch(self) {
                 // them, as you can see at the top of this function.
                 // A clone does not reliably carry the source's clip effect; without it the
                 // shadow's light interior shows through translucent windows as dark bands.
+                shadowClone.add_effect(new ClipShadowEffect());
                 clone.shadowClone = shadowClone;
                 clone.bind_property('visible', shadowClone, 'visible', 0);
                 workspace.insert_child_below(shadowClone, clone);

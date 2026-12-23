@@ -5,6 +5,9 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import RoundedCornersExtension from './extension.js';
 import { onSettingsChanged } from './manager/event_handlers.js';
+import { WorkspaceAnimationController } from 'resource:///org/gnome/shell/ui/workspaceAnimation.js';
+// Imported fresh on every module reload so swipe-shadow fixes apply without logging out.
+const WS = await import(`./patch/workspace_switch.js?v=${Date.now()}`);
 
 export class WindowCornersModule {
     constructor(extension) {
@@ -35,7 +38,19 @@ export class WindowCornersModule {
             };
 
             // Enable runner
+            const P = WorkspaceAnimationController.prototype;
+            const origPrepare = P._prepareWorkspaceSwitch, origFinish = P._finishWorkspaceSwitch;
             this._runner.enable();
+            // Replace the runner's swipe hooks with the freshly imported ones (the runner's
+            // InjectionManager still restores the true originals on disable).
+            P._prepareWorkspaceSwitch = function (indices) {
+                origPrepare.call(this, indices);
+                try { WS.addShadowsInWorkspaceSwitch(this); } catch (e) { console.error('[mak swipe shadows]', e); }
+            };
+            P._finishWorkspaceSwitch = function (switchData) {
+                try { WS.removeShadowsAfterWorkspaceSwitch(this); } catch (e) { console.error('[mak swipe shadows]', e); }
+                origFinish.call(this, switchData);
+            };
 
             // Initial sync of settings from Mak Control Center
             this._syncSettings();
