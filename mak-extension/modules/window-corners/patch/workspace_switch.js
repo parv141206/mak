@@ -3,6 +3,8 @@ import Clutter from 'gi://Clutter';
 import { getRoundedCornersEffect } from '../manager/utils.js';
 import { hasMetaWindow } from '../utils/types.js';
 import St from 'gi://St';
+import { ClipShadowEffect } from '../effect/clip_shadow_effect.js';
+import { SHADOW_PADDING } from '../utils/constants.js';
 /**
  * Add shadows to windows when switching workspaces.
  * @param self - The workspace animation controller.
@@ -44,18 +46,23 @@ export function addShadowsInWorkspaceSwitch(self) {
                     actor.opacity === 0 || !shadow.visible || shadow.width < 1) {
                     continue;
                 }
-                // Mirror the live shadow pixel for pixel: same size as the source (a clone
-                // stretched to another size smeared it into hard bands), same offset from the
-                // window, same opacity. The source already carries its clip effect.
-                const shadowClone = new Clutter.Clone({
-                    source: shadow,
-                    x: clone.x + shadow.x - actor.x,
-                    y: clone.y + shadow.y - actor.y,
-                    width: shadow.width,
-                    height: shadow.height,
+                // A fresh copy of the live shadow (same styles, same clip effect, same
+                // opacity: unfocused windows run theirs at half strength). Geometry comes from
+                // the frame, not the source: a hidden window's shadow (other workspace) keeps a
+                // stale size, and a Clutter.Clone of it got stretched into dark slabs.
+                const frame = win.get_frame_rect();
+                const live = shadow.visible && shadow.width > actor.width;
+                const shadowClone = new St.Bin({
+                    style: shadow.style ?? '',
+                    child: new St.Widget({ style: shadow.first_child?.style ?? '', x_expand: true, y_expand: true }),
+                    x: clone.x + (live ? shadow.x - actor.x : frame.x - actor.x - SHADOW_PADDING),
+                    y: clone.y + (live ? shadow.y - actor.y : frame.y - actor.y - SHADOW_PADDING),
+                    width: live ? shadow.width : frame.width + 2 * SHADOW_PADDING,
+                    height: live ? shadow.height : frame.height + 2 * SHADOW_PADDING,
                     opacity: shadow.opacity,
                     reactive: false,
                 });
+                shadowClone.add_effect(new ClipShadowEffect());
                 // Compatibility with Desktop Cube
                 const notifyId = clone.connect('notify::translation-z', () => {
                     shadowClone.translationZ = clone.translationZ - 0.05;
