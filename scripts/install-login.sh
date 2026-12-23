@@ -58,11 +58,9 @@ check_theme() {
     command -v script >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1 || return 2
     log="$(mktemp)"
     chmod 644 "$log"
-    set +e
+    rc=0
     runuser -u "$USER_NAME" -- env -i HOME="$USER_HOME" PATH=/usr/bin:/bin QT_QPA_PLATFORM=offscreen LANG="${LANG:-C.UTF-8}" \
-        timeout 8 script -qec "$GREETER --test-mode --theme '$dir'" /dev/null >"$log" 2>&1
-    rc=$?
-    set -e
+        timeout 8 script -qec "$GREETER --test-mode --theme '$dir'" /dev/null >"$log" 2>&1 || rc=$?
     if ! grep -q "Loading file:.*Main.qml" "$log"; then
         rm -f "$log"
         return 2
@@ -88,7 +86,7 @@ chown -R root:root "$STAGE"
 chmod -R u=rwX,go=rX "$STAGE"
 
 say "checking the theme (headless greeter run)"
-set +e; check_theme "$STAGE"; rc=$?; set -e
+rc=0; check_theme "$STAGE" || rc=$?
 case $rc in
     0) say "theme OK" ;;
     1) die "the theme reported QML errors — nothing was changed" ;;
@@ -135,7 +133,7 @@ chmod 644 "$STATE/theme.conf.user" 2>/dev/null || true
 
 # ---------------------------------------------------------------- 5. check installed theme, then switch
 say "checking the installed theme with your settings"
-set +e; check_theme "$DEST"; rc=$?; set -e
+rc=0; check_theme "$DEST" || rc=$?
 case $rc in
     0) say "installed theme OK" ;;
     1) die "the installed theme reported errors with your settings — SDDM was NOT switched (fix ~/.config/mak/login.conf, run mak-login-sync, then run this again)" ;;
