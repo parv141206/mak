@@ -1,5 +1,6 @@
 /** @file Provides functions for handling shadows during workspace switching. */
 import Clutter from 'gi://Clutter';
+import Meta from 'gi://Meta';
 import { getRoundedCornersEffect } from '../manager/utils.js';
 import { hasMetaWindow } from '../utils/types.js';
 import St from 'gi://St';
@@ -13,6 +14,12 @@ export function addShadowsInWorkspaceSwitch(self) {
     for (const monitor of self._switchData.monitors) {
         for (const workspace of monitor._workspaceGroups) {
             const windowRecords = workspace._windowRecords;
+            // The window that will take focus on an incoming workspace (its most recently
+            // used one) gets its focused shadow right away, not only once the swipe ends.
+            const metaWs = workspace._workspace;
+            const incoming = metaWs && metaWs !== global.workspace_manager.get_active_workspace();
+            const willFocus = incoming
+                ? global.display.get_tab_list(Meta.TabList.NORMAL, metaWs)[0] ?? null : null;
             // Each workspace clips at the screen edge, which sliced the shadow of any window
             // near the edge into a hard line mid-swipe. Let shadows spill into the gap
             // between workspaces (GNOME spaces them ~100px apart).
@@ -42,8 +49,9 @@ export function addShadowsInWorkspaceSwitch(self) {
                 // Skip windows that don't have a shadow or an enabled RWC effect.
                 const shadow = actor.rwcCustomData?.shadow;
                 const enabled = getRoundedCornersEffect(actor)?.enabled;
-                if (!(shadow && enabled && win) || win.minimized || !actor.visible ||
-                    actor.opacity === 0 || !shadow.visible || shadow.width < 1) {
+                // (Windows on the incoming workspace are hidden actors with hidden shadows
+                // until the switch ends; they still need one.)
+                if (!(shadow && enabled && win) || win.minimized) {
                     continue;
                 }
                 // A fresh copy of the live shadow (same styles, same clip effect, same
@@ -59,7 +67,7 @@ export function addShadowsInWorkspaceSwitch(self) {
                     y: clone.y + (live ? shadow.y - actor.y : frame.y - actor.y - SHADOW_PADDING),
                     width: live ? shadow.width : frame.width + 2 * SHADOW_PADDING,
                     height: live ? shadow.height : frame.height + 2 * SHADOW_PADDING,
-                    opacity: shadow.opacity,
+                    opacity: win === willFocus ? 255 : shadow.opacity,
                     reactive: false,
                 });
                 shadowClone.add_effect(new ClipShadowEffect());
