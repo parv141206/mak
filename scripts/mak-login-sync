@@ -1,0 +1,226 @@
+#!/usr/bin/env bash
+# mak-login-sync — apply ~/.config/mak/login.conf to the mak login screen (SDDM theme "mak"). No root needed.
+#
+# Reads a simple key=value file (same keys as the theme's theme.conf, see
+# /usr/share/sddm/themes/mak/theme.conf) and writes /var/lib/mak-login/theme.conf.user, which the installed theme
+# reads through a symlink. The wallpaper is copied into /var/lib/mak-login so the greeter (user "sddm") can read it.
+#
+#   mak-login-sync            apply (creates a commented login.conf on first run)
+#   mak-login-sync --print    show what would be written, change nothing
+#   mak-login-sync --help
+#
+# Background accepts: an image path (spaces fine, ~ expanded), a file:// URI, "wallpaper" (= the current GNOME
+# desktop wallpaper, the default) or "default" (the theme's own wallpaper).
+#
+# Environment overrides (testing): MAK_LOGIN_CONF (input file), MAK_LOGIN_DIR (output dir).
+set -euo pipefail
+
+CONF="${MAK_LOGIN_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/mak/login.conf}"
+DEST="${MAK_LOGIN_DIR:-/var/lib/mak-login}"
+PRINT=0
+
+case "${1:-}" in
+    --print) PRINT=1 ;;
+    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    "") ;;
+    *) echo "mak-login-sync: unknown option: $1 (try --help)" >&2; exit 2 ;;
+esac
+
+warn() { echo "mak-login-sync: $*" >&2; }
+
+# Keys the theme understands. Anything else in login.conf is ignored with a warning.
+KEYS=(Background BlurRadius Dim Style Appearance Accent FontFamily ClockFontFamily ClockFormat ShowSeconds DateFormat
+      Locale ClockSize ClockWeight ClockPosition Greeting AvatarSize PasswordPlaceholder HintText ShowSessionPicker
+      ShowPowerButtons ShowUserSwitcher ShowKeyboardLayout)
+
+write_template() {
+    mkdir -p "$(dirname "$CONF")"
+    cat > "$CONF" <<'EOF'
+# mak login screen settings. Apply with: mak-login-sync
+# One key=value per line; quotes are optional (use them if a value contains " #"). Remove the leading '#' to change a value.
+# Full reference: /usr/share/sddm/themes/mak/theme.conf
+
+# wallpaper = your current GNOME wallpaper, default = the theme's own, or a path / file:// URI
+Background=wallpaper
+#BlurRadius=100
+#Dim=0.25
+
+# tahoe | goldengate | mojave
+#Style=tahoe
+# dark | light
+#Appearance=dark
+#Accent=#0a84ff
+#FontFamily=SF Pro Display, Inter, Cantarell
+#ClockFontFamily=SF Pro Rounded
+
+# 12h | 24h
+#ClockFormat=12h
+#ShowSeconds=false
+#DateFormat=dddd, d MMMM
+#Locale=
+#ClockSize=150
+#ClockWeight=semibold
+# top | center
+#ClockPosition=top
+#Greeting=
+
+#AvatarSize=88
+#PasswordPlaceholder=Enter Password
+#HintText=
+
+#ShowSessionPicker=true
+#ShowPowerButtons=true
+#ShowUserSwitcher=true
+#ShowKeyboardLayout=true
+EOF
+    echo "mak-login-sync: created $CONF"
+}
+
+if [[ ! -e "$CONF" ]]; then
+    if (( PRINT )); then
+        warn "$CONF does not exist yet (it is created on the first real run); using defaults"
+    else
+        write_template
+    fi
+fi
+
+trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }
+
+# file:///a%20b.jpg -> /a b.jpg ; ~/x -> $HOME/x
+to_path() {
+    local p="$1"
+    if [[ "$p" == file://* ]]; then
+        p="${p#file://}"
+        p="${p#localhost}"
+        p="$(printf '%b' "${p//%/\\x}")"
+    fi
+    [[ "$p" == "~" ]] && p="$HOME"
+    [[ "$p" == "~/"* ]] && p="$HOME/${p#\~/}"
+    printf '%s' "$p"
+}
+
+gnome_wallpaper() {
+    command -v gsettings >/dev/null 2>&1 || return 1
+    local key=picture-uri uri
+    if [[ "$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)" == "'prefer-dark'" ]]; then
+        key=picture-uri-dark
+    fi
+    uri="$(gsettings get org.gnome.desktop.background "$key" 2>/dev/null)" || return 1
+    [[ -z "$uri" || "$uri" == "''" ]] && uri="$(gsettings get org.gnome.desktop.background picture-uri 2>/dev/null)"
+    uri="${uri#\'}"; uri="${uri%\'}"
+    [[ -n "$uri" ]] || return 1
+    to_path "$uri"
+}
+
+declare -A VAL=()
+if [[ -r "$CONF" ]]; then
+    lineno=0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        lineno=$((lineno + 1))
+        line="${line%$'\r'}"
+        t="$(trim "$line")"
+        [[ -z "$t" || "$t" == \#* || "$t" == \;* || "$t" == \[*\] ]] && continue
+        if [[ "$t" != *=* ]]; then
+            warn "$CONF:$lineno: ignoring line without '=': $t"
+            continue
+        fi
+        k="$(trim "${t%%=*}")"
+        v="$(trim "${t#*=}")"
+        # unquoted values may carry a trailing comment: "Dim=0.3   # darker" (a '#' right after '=' stays, e.g. Accent=#0a84ff)
+        if [[ "$v" != \"* && "$v" != \'* && "$v" =~ ^(.*[^[:space:]])[[:space:]]+#.*$ ]]; then
+            v="${BASH_REMATCH[1]}"
+        fi
+        # nothing but a comment ("Locale=   # e.g. en_GB")
+        [[ "$v" == "#" || "$v" =~ ^#[[:space:]] ]] && v=""
+        # strip one pair of surrounding quotes
+        if [[ ${#v} -ge 2 && "$v" == \"*\" ]]; then
+            v="${v:1:${#v}-2}"
+            v="${v//\\\"/\"}"
+        elif [[ ${#v} -ge 2 && "$v" == \'*\' ]]; then
+            v="${v:1:${#v}-2}"
+        fi
+        known=0
+        for key in "${KEYS[@]}"; do [[ "$key" == "$k" ]] && known=1 && break; done
+        if (( ! known )); then
+            warn "$CONF:$lineno: unknown key '$k' ignored"
+            continue
+        fi
+        VAL["$k"]="$v"
+    done < "$CONF"
+fi
+
+# ---- wallpaper
+bg_mode="${VAL[Background]-wallpaper}"
+unset 'VAL[Background]'
+bg_src=""
+case "${bg_mode,,}" in
+    ""|wallpaper|gnome|desktop)
+        if ! bg_src="$(gnome_wallpaper)"; then
+            warn "could not read the GNOME wallpaper setting; using the theme's default wallpaper"
+            bg_src=""
+        fi ;;
+    default|none|theme) bg_src="" ;;
+    *) bg_src="$(to_path "$bg_mode")" ;;
+esac
+
+bg_dest=""
+if [[ -n "$bg_src" ]]; then
+    if [[ -f "$bg_src" && -r "$bg_src" ]]; then
+        ext="${bg_src##*.}"; ext="${ext,,}"
+        case "$ext" in
+            jpg|jpeg|png|webp|svg|bmp|gif|tif|tiff|avif|jxl) ;;
+            *) warn "'$bg_src' does not look like an image (.$ext); using the theme's default wallpaper"; bg_src="" ;;
+        esac
+    else
+        warn "wallpaper '$bg_src' not found or not readable; using the theme's default wallpaper"
+        bg_src=""
+    fi
+fi
+if [[ -n "$bg_src" ]]; then
+    bg_dest="$DEST/background.$ext"
+fi
+
+# ---- theme.conf.user
+q() { local s="$1"; s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; printf '"%s"' "$s"; }
+render() {
+    echo "# Generated by mak-login-sync from $CONF — edit that file instead, then run mak-login-sync."
+    echo "[General]"
+    if [[ -n "$bg_dest" ]]; then
+        echo "Background=$(q "$bg_dest")"
+    fi
+    for key in "${KEYS[@]}"; do
+        [[ -v "VAL[$key]" ]] || continue
+        echo "$key=$(q "${VAL[$key]}")"
+    done
+}
+
+if (( PRINT )); then
+    render
+    [[ -n "$bg_src" ]] && echo "# wallpaper source: $bg_src"
+    exit 0
+fi
+
+if [[ ! -d "$DEST" ]]; then
+    warn "$DEST does not exist — run the installer first: sudo bash <mak repo>/scripts/install-login.sh"
+    exit 1
+fi
+if [[ ! -w "$DEST" ]]; then
+    warn "$DEST is not writable by $(id -un) — re-run the installer (it hands that folder to your user)"
+    exit 1
+fi
+
+if [[ -n "$bg_src" ]]; then
+    tmp="$(mktemp "$DEST/.background.XXXXXX")"
+    cp -f -- "$bg_src" "$tmp"
+    chmod 644 "$tmp"
+    mv -f -- "$tmp" "$bg_dest"
+fi
+for old in "$DEST"/background.*; do
+    [[ -e "$old" && "$old" != "$bg_dest" ]] && rm -f -- "$old"
+done
+
+tmp="$(mktemp "$DEST/.theme.conf.user.XXXXXX")"
+render > "$tmp"
+chmod 644 "$tmp"
+mv -f -- "$tmp" "$DEST/theme.conf.user"
+echo "mak-login-sync: login screen updated ($DEST/theme.conf.user${bg_dest:+, wallpaper ${bg_src}})"
