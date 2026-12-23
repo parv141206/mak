@@ -95,7 +95,7 @@ textview.view.chromium text.chromium selection.chromium, label.chromium selectio
 {",\n".join(hb)} {{ min-height: {hb_h:g}px; padding: 0 {hb_pad:g}px; }}
 {",\n".join(h + " .title" for h in hb)} {{ font-weight: {m.title_weight_bar}; color: {C.css(m.label)}; }}
 {sel()} {{
-  min-width: {d:g}px; min-height: {d:g}px; padding: 0; margin: 0 {cb_mr:g}px 0 {cb_ml:g}px;  /* pull left only: the last button keeps its right edge, so PWA icons don't overlap */
+  min-width: {d:g}px; min-height: {hb_h - 2:g}px; padding: 0; margin: 0 {cb_mr:g}px 0 {cb_ml:g}px;  /* pull left only: the last button keeps its right edge, so PWA icons don't overlap */
   border-radius: 999px; border: none; box-shadow: none; outline: none;
   background-repeat: no-repeat; background-position: center;
   color: transparent; font-size: 0; -gtk-icon-source: none; -gtk-icon-shadow: none;
