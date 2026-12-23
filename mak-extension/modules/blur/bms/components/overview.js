@@ -144,6 +144,18 @@ export const OverviewBlur = class OverviewBlur {
             this.proto_patched = true;
         }
 
+        // fade the blurred background in/out with the overview transition
+        // (follows touchpad gestures too) instead of popping in at once
+        const adj = Main.overview._overview?.controls?._stateAdjustment;
+        if (adj) {
+            const sync = () => {
+                const p = Math.max(0, Math.min(1, adj.value));
+                this.overview_background_group.opacity = Math.round(255 * p);
+            };
+            this.connections.connect(adj, 'notify::value', sync);
+            sync();
+        }
+
         this.enabled = true;
     }
 
@@ -230,6 +242,7 @@ export const OverviewBlur = class OverviewBlur {
         );
 
         this.connections.disconnect_all();
+        this.overview_background_group.opacity = 255;
         this.enabled = false;
     }
 
