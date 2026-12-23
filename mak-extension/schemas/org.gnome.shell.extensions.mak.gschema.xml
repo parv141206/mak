@@ -738,6 +738,11 @@
       <summary>Show system stats in the menu bar</summary>
       <description>A compact CPU, memory and temperature readout; its menu shows network, swap, disk, load and uptime.</description>
     </key>
+    <key type="b" name="quick-keep-awake">
+      <default>true</default>
+      <summary>Keep Awake tile in the Control Center</summary>
+      <description>Caffeine-style toggle (with durations) in the quick settings panel.</description>
+    </key>
     <key type="b" name="topbar-caffeine">
       <default>true</default>
       <summary>Enable Caffeine Keep-Awake</summary>

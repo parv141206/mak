@@ -31,6 +31,23 @@ mkdir -p "$DATA/glib-2.0/schemas"
 cp "$EXT/schemas/org.gnome.shell.extensions.mak.gschema.xml" "$DATA/glib-2.0/schemas/"
 glib-compile-schemas "$DATA/glib-2.0/schemas"
 
+# Lock screen (mak-lock@local): GNOME's own ScreenShield + a macOS unlock dialog.
+LOCKEXT="$DATA/gnome-shell/extensions/mak-lock@local"
+mkdir -p "$LOCKEXT"
+rsync -a --delete --exclude 'schemas/gschemas.compiled' "$DIR/mak-lock/" "$LOCKEXT/"
+glib-compile-schemas --strict "$LOCKEXT/schemas"
+cp "$LOCKEXT/schemas/org.gnome.shell.extensions.mak-lock.gschema.xml" "$DATA/glib-2.0/schemas/"
+glib-compile-schemas "$DATA/glib-2.0/schemas"
+if command -v gnome-extensions >/dev/null; then
+    gnome-extensions enable mak-lock@local 2>/dev/null || python3 - <<'PY' || true
+import subprocess, ast
+cur = ast.literal_eval(subprocess.run(["gsettings", "get", "org.gnome.shell", "enabled-extensions"],
+                                      capture_output=True, text=True).stdout.strip().replace("@as ", "") or "[]")
+if "mak-lock@local" not in cur:
+    subprocess.run(["gsettings", "set", "org.gnome.shell", "enabled-extensions", str(cur + ["mak-lock@local"])])
+PY
+fi
+
 # The design engine ships inside the extension so the two always match.
 mkdir -p "$EXT/design"
 rsync -a --delete --exclude '__pycache__' "$DIR/mak-design/makdesign" "$DIR/mak-design/tokens" "$EXT/design/"

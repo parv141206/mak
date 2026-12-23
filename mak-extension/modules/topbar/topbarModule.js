@@ -215,6 +215,8 @@ export class TopBarModule {
 
         if (this._getBool('topbar-stats', true))
             this._enableStats();
+        if (this._getBool('quick-keep-awake', true))
+            this._enableKeepAwake();
 
         // 7c. Dynamic Island
         if (this._settings.get_boolean('dynamic-island-enabled')) {
@@ -296,6 +298,9 @@ export class TopBarModule {
                 if (this._getBool('topbar-stats', true)) this._enableStats();
                 else this._disableStats();
                 this._applyRightBoxOrder();
+            } else if (key === 'quick-keep-awake') {
+                if (this._getBool('quick-keep-awake', true)) this._enableKeepAwake();
+                else this._disableKeepAwake();
             } else if (key === 'topbar-caffeine') {
                 if (this._settings.get_boolean('topbar-caffeine')) this._enableCaffeineButton();
                 else this._disableCaffeineButton();
@@ -487,6 +492,23 @@ export class TopBarModule {
         } catch (e) {
             return def;
         }
+    }
+
+    async _enableKeepAwake() {
+        if (this._keepAwake) return;
+        try {
+            const { CaffeineIndicator } = await import(`./caffeineToggle.js?v=${Date.now()}`);
+            if (this._keepAwake) return;
+            this._keepAwake = new CaffeineIndicator(this._extension);
+            Main.panel.statusArea.quickSettings.addExternalIndicator(this._keepAwake);
+        } catch (err) {
+            console.warn('[Mak TopBar] Could not add Keep Awake:', err);
+        }
+    }
+
+    _disableKeepAwake() {
+        this._keepAwake?.destroy();
+        this._keepAwake = null;
     }
 
     async _enableStats() {
@@ -980,6 +1002,7 @@ export class TopBarModule {
         this._disablePowerSaverButton();
         this._disableMacBattery();
         this._disableStats();
+        this._disableKeepAwake();
         this._disableControlCenterButton();
         this._disableMakQuickSettingsButton();
         this._disableClipboardButton();

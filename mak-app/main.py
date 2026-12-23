@@ -72,6 +72,7 @@ CATEGORIES = [
     ("dock", "Dock", "view-app-grid-symbolic", "indigo", 2),
     ("windows", "Desktop & Windows", "focus-windows-symbolic", "orange", 2),
     ("spotlight", "Spotlight", "system-search-symbolic", "purple", 2),
+    ("lock", "Lock Screen", "system-lock-screen-symbolic", "red", 2),
 ]
 
 APP_CSS = """
@@ -779,6 +780,7 @@ class MakAppWindow(Adw.ApplicationWindow):
         self._build_dock_page()
         self._build_windows_page()
         self._build_spotlight_page()
+        self._build_lock_page()
 
     def _reload_all_pages(self):
         cur = self.stack.get_visible_child_name() or "general"
@@ -1300,6 +1302,8 @@ class MakAppWindow(Adw.ApplicationWindow):
                      b.get_topbar_mak_menu, b.set_topbar_mak_menu)
         clip = self._expander(items, "Clipboard History", None, b.get_topbar_clipboard, b.set_topbar_clipboard)
         self._spin(clip, "Items to Keep", None, 5, 100, 5, b.get_clipboard_history_size, b.set_clipboard_history_size)
+        self._switch(items, "Keep Awake Tile", "In Control Center: no dimming, locking or sleep",
+                     lambda: b.mak.get_boolean("quick-keep-awake"), lambda v: b.mak.set_boolean("quick-keep-awake", v))
         self._switch(items, "Keep Awake", "Prevent sleep for a set time",
                      b.get_topbar_caffeine, b.set_topbar_caffeine)
         self._switch(items, "Power Saver", "Quick battery-saving controls",
@@ -1331,6 +1335,51 @@ class MakAppWindow(Adw.ApplicationWindow):
 
         notif = self._group(page, "Notifications")
         self._spin(notif, "Banner Corner Radius", None, 8, 32, 1, b.get_notification_radius, b.set_notification_radius)
+
+    # Lock Screen -----------------------------------------------------------------
+    def _build_lock_page(self):
+        from settings_bridge import load_settings
+        page = self._page("lock")
+        ls = load_settings("org.gnome.shell.extensions.mak-lock", "mak-lock@local")
+        if ls is None:
+            g = self._group(page, "Lock Screen", "Run scripts/install-design.sh to install the Mak lock screen.")
+            return
+
+        def b(k): return (lambda: ls.get_boolean(k)), (lambda v: ls.set_boolean(k, v))
+        def i(k): return (lambda: ls.get_int(k)), (lambda v: ls.set_int(k, int(v)))
+        def st(k): return (lambda: ls.get_string(k)), (lambda v: ls.set_string(k, v))
+
+        def entry(group, title, key):
+            row = Adw.EntryRow(title=title)
+            row.set_text(ls.get_string(key))
+            row.connect("changed", lambda r: ls.set_string(key, r.get_text()))
+            self._note(title)
+            return self._add(group, row)
+
+        gen = self._group(page, "Lock Screen", "macOS-style lock. Super+L, the menu and suspend lock the screen.")
+        self._switch(gen, "Enable Lock Screen", "Provides screen locking without GDM", *b("provide-lock"))
+        self._switch(gen, "Show Password Field Immediately", "Otherwise appears after a key press or click", *b("prompt-always"))
+        entry(gen, "Message", "message")
+        entry(gen, "Password Placeholder", "placeholder")
+        self._switch(gen, "Notification Count", "Shows how many arrived while locked", *b("show-notifications"))
+
+        clk = self._group(page, "Clock")
+        self._combo(clk, "Position", None, [("top", "Top"), ("center", "Center")], *st("clock-position"))
+        self._combo(clk, "Format", None, [("auto", "System"), ("12h", "12-hour"), ("24h", "24-hour")], *st("clock-format"))
+        self._spin(clk, "Size", None, 48, 220, 2, *i("clock-size"))
+        self._spin(clk, "Weight", "100 thin – 900 black", 100, 900, 100, *i("clock-weight"))
+        entry(clk, "Font", "font")
+        self._switch(clk, "Show Date", None, *b("show-date"))
+        entry(clk, "Date Format (strftime)", "date-format")
+
+        bg = self._group(page, "Background and User")
+        self._spin(bg, "Wallpaper Blur", "0 keeps it sharp like macOS", 0, 100, 5, *i("blur"))
+        self._spin(bg, "Dim", "Percent", 0, 80, 2, *i("dim"))
+        self._switch(bg, "Show Avatar and Name", None, *b("show-user"))
+        self._spin(bg, "Avatar Size", None, 32, 160, 4, *i("avatar-size"))
+
+        tip = self._group(page, "Recovery")
+        self._info_row(tip, "Locked out?", "Ctrl+Alt+F3, log in, run: loginctl unlock-session", "")
 
     # Dock ----------------------------------------------------------------------
     def _build_dock_page(self):

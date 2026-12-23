@@ -1,0 +1,10 @@
+{
+  "uuid": "mak-lock@local",
+  "name": "Mak Lock Screen",
+  "description": "macOS-style lock screen for GNOME Shell. Provides a real screen lock (GNOME's own ScreenShield) on systems without GDM, e.g. SDDM, with PAM authentication.",
+  "shell-version": ["48", "49", "50", "51"],
+  "session-modes": ["user", "unlock-dialog"],
+  "settings-schema": "org.gnome.shell.extensions.mak-lock",
+  "url": "https://github.com/parv141206/mak",
+  "version": 1
+}
