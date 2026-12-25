@@ -3460,3 +3460,32 @@
 #panel .mak-stats-num { font-size: 12px; font-weight: 500; font-feature-settings: "tnum"; min-width: 2.1em; text-align: right; }
 .mak-stats-heading { font-weight: 700; font-size: 12px; opacity: 0.6; }
 .mak-stats-value { margin-left: 28px; opacity: 0.65; font-feature-settings: "tnum"; }
+
+/* ── Clipboard (Super+V) ─────────────────────────────────────────── */
+.mak-clip-shield { background-color: rgba(0, 0, 0, 0.12); }
+.mak-clip-card { border-radius: 26px; padding: 10px; spacing: 6px; }
+.mak-clip-card.dark { background-color: rgba(34, 34, 38, 0.62); border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); color: #f2f2f5; }
+.mak-clip-card.light { background-color: rgba(246, 246, 248, 0.70); border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.20); color: #1d1d1f; }
+.mak-clip-head { padding: 4px 8px 8px 10px; spacing: 10px; }
+.mak-clip-head-icon { icon-size: 20px; opacity: 0.7; }
+.mak-clip-entry, .mak-clip-entry:focus, .mak-clip-entry:hover { background: none; border: none; box-shadow: none;
+    font-size: 18px; padding: 6px 0; color: inherit; caret-color: currentColor; }
+.mak-clip-card.dark .mak-clip-entry StLabel.hint-text { color: rgba(255, 255, 255, 0.38); }
+.mak-clip-card.light .mak-clip-entry StLabel.hint-text { color: rgba(0, 0, 0, 0.35); }
+.mak-clip-clear { font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 999px; color: inherit; }
+.mak-clip-card.dark .mak-clip-clear { background-color: rgba(255, 255, 255, 0.08); }
+.mak-clip-card.dark .mak-clip-clear:hover { background-color: rgba(255, 255, 255, 0.16); }
+.mak-clip-card.light .mak-clip-clear { background-color: rgba(0, 0, 0, 0.06); }
+.mak-clip-card.light .mak-clip-clear:hover { background-color: rgba(0, 0, 0, 0.11); }
+.mak-clip-list { spacing: 2px; }
+.mak-clip-row { border-radius: 14px; padding: 9px 12px; color: inherit; }
+.mak-clip-row StBoxLayout { spacing: 10px; }
+.mak-clip-card.dark .mak-clip-row:selected { background-color: rgba(255, 255, 255, 0.11); }
+.mak-clip-card.light .mak-clip-row:selected { background-color: rgba(0, 0, 0, 0.07); }
+.mak-clip-text { font-size: 14px; }
+.mak-clip-meta, .mak-clip-key { font-size: 11.5px; opacity: 0.5; }
+.mak-clip-key { font-weight: 600; min-width: 22px; text-align: right; }
+.mak-clip-empty { padding: 40px; opacity: 0.5; font-size: 14px; }
+.mak-clip-hint { font-size: 11px; opacity: 0.45; padding: 6px 0 2px; }
