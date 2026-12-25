@@ -11,6 +11,9 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { CornerEffect } from '../blur/bms/effects/corner.js';
+
+const RADIUS = 26;
 
 const KEY = 'clipboard-shortcut';
 const TERMINALS = /kitty|ghostty|alacritty|terminal|ptyxis|kgx|konsole|wezterm|foot|tilix|xterm/i;
@@ -126,6 +129,14 @@ export class ClipboardPanel {
         this._blur = new Shell.BlurEffect({ mode: Shell.BlurMode.BACKGROUND, brightness: 0.9 });
         try { this._blur.radius = 36; } catch (e) { this._blur.sigma = 18; }
         this._card.add_effect_with_name('mak-clip-blur', this._blur);
+        // Shell's blur is rectangular: mask it (and everything else) to the card's rounded shape.
+        try {
+            this._corners = new CornerEffect({ radius: RADIUS });
+            this._card.add_effect_with_name('mak-clip-corners', this._corners);
+            this._card.connect('notify::size', () => this._syncCorners());
+        } catch (e) {
+            console.warn('[Mak Clipboard] corner mask unavailable:', e);
+        }
 
         const head = new St.BoxLayout({ style_class: 'mak-clip-head' });
         head.add_child(new St.Icon({ icon_name: 'edit-paste-symbolic', style_class: 'mak-clip-head-icon',
@@ -153,6 +164,16 @@ export class ClipboardPanel {
 
         Main.layoutManager.addTopChrome(this._shield);
         Main.layoutManager.addTopChrome(this._card);
+    }
+
+    _syncCorners() {
+        if (!this._corners || !this._card) return;
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        try {
+            this._corners.radius = RADIUS * scale;
+            this._corners.width = this._card.width;
+            this._corners.height = this._card.height;
+        } catch (e) {}
     }
 
     _destroyUi() {
@@ -297,6 +318,7 @@ export class ClipboardPanel {
         this._sel = 0;
         this._render();
         this._card.set_size(W, H);
+        this._syncCorners();
         this._card.set_position(mon.x + Math.round((mon.width - W) / 2), mon.y + Math.round((mon.height - 520) / 2.4));
         this._shield.show();
         this._card.show();
