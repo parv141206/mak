@@ -90,13 +90,13 @@ void main() {
     // inside it a 1px specular line, brightest where the edge faces the light (top-left),
     // still clearly there on the far side (bottom-right catches a reflection), never grey.
     float hair = 1.0 - smoothstep(0.0, 1.0, inside);
-    float rimMask = smoothstep(0.3, 1.0, inside) * (1.0 - smoothstep(2.0, 3.2, inside));
+    float rimMask = smoothstep(0.3, 1.0, inside) * (1.0 - smoothstep(1.0, 1.9, inside));   // ~1px, thin
     float lit = pow(max(facing, 0.0), 1.1);
     float back = pow(max(-facing, 0.0), 2.0);
     float spec = rimMask * rim * (0.5 + 0.5 * lit + 0.35 * back);
-    float specA = clamp(spec * mix(0.92, 0.78, dark), 0.0, 1.0);
+    float specA = clamp(spec * mix(0.50, 0.40, dark), 0.0, 1.0);   // subtle: the lens carries the edge
     // soft inner glow just inside the lit edge (the "thickness" of the glass)
-    float glow = (1.0 - smoothstep(1.5, 8.0, inside)) * lit * rim * mix(0.10, 0.06, dark);
+    float glow = (1.0 - smoothstep(1.5, 8.0, inside)) * lit * rim * mix(0.04, 0.025, dark);
 
     col = mix(col, border.rgb, hair * border.a);
     a = mix(a, max(a, border.a), hair);

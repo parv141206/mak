@@ -80,7 +80,7 @@ Singleton {
     // the light edge of clear glass (a hairline under the specular rim)
     // the outermost pixel of liquid glass: a faint dark hairline (the specular line sits
     // just inside it, drawn by glass.frag), so the glass separates from bright backdrops
-    readonly property color glassEdge: dark ? Qt.rgba(0, 0, 0, 0.20) : Qt.rgba(0, 0, 0, 0.11)
+    readonly property color glassEdge: dark ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(0, 0, 0, 0.05)
     // Control Center modules / panels over hyprglass (contour mode, mask threshold 0.02):
     // just enough alpha for the compositor to trace the shape, the glass does the rest
     readonly property color clearFill: dark ? Qt.rgba(0, 0, 0, 0.07) : Qt.rgba(1, 1, 1, 0.10)
