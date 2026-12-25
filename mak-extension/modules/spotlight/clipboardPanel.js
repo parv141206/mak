@@ -283,7 +283,8 @@ export class ClipboardPanel {
     _paste(shift) {
         try {
             if (!this._vkbd) {
-                const seat = Clutter.get_default_backend().get_default_seat();
+                const backend = global.stage?.context?.get_backend?.() ?? global.backend ?? Clutter.get_default_backend?.();
+                const seat = backend.get_default_seat();
                 this._vkbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
             }
             const t = GLib.get_monotonic_time();
