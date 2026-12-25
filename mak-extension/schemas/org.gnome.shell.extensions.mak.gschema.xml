@@ -962,6 +962,11 @@
     <!-- ═════════════════════════════════════════════════════════════════════
          3. SPOTLIGHT SEARCH SETTINGS
          ═════════════════════════════════════════════════════════════════════ -->
+    <key type="b" name="desktop-widgets-enabled">
+      <default>true</default>
+      <summary>Desktop widgets</summary>
+      <description>Glass widgets (clock, calendar, weather, now playing, battery, notes...) on the desktop. Super+W opens the widget gallery and edit mode.</description>
+    </key>
     <key type="b" name="spotlight-enabled">
       <default>true</default>
       <summary>Enable Spotlight</summary>

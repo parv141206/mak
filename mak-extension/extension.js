@@ -68,6 +68,14 @@ export default class MakExtension extends Extension {
         }
 
         try {
+            const { WidgetsModule } = await import('./modules/widgets/widgetsModule.js');
+            this._widgets = new WidgetsModule(this);
+        } catch (err) {
+            console.warn('[Mak] Widgets import error:', err);
+            this._widgets = null;
+        }
+
+        try {
             const { AnimationsModule } = await import(`./modules/animations/animationsModule.js?v=${Date.now()}`);
             this._animations = new AnimationsModule(this);
         } catch (err) {
@@ -103,6 +111,10 @@ export default class MakExtension extends Extension {
         }
         if (this._settings.get_boolean('blur-enabled')) {
             try { this._blur.enable(); } catch (e) { console.error('[Mak Blur] Enable error:', e); }
+        }
+
+        if (this._settings.get_boolean('desktop-widgets-enabled')) {
+            try { this._widgets?.enable(); } catch (e) { console.error('[Mak Widgets] Enable error:', e); }
         }
 
         try { this._animations?.enable(); } catch (e) { console.error('[Mak Animations] Enable error:', e); }
@@ -180,6 +192,11 @@ export default class MakExtension extends Extension {
         } else if (key.startsWith('gap') || key === 'gaps-maximized' ||
                    key === 'auto-hide-mode' || key === 'dock-enabled' || key === 'dock-position') {
             this._windowGaps?.rebuild();
+        } else if (key === 'desktop-widgets-enabled') {
+            if (this._settings.get_boolean('desktop-widgets-enabled'))
+                this._widgets?.enable();
+            else
+                this._widgets?.disable();
         } else if (key === 'zen-mode-enabled') {
             if (this._settings.get_boolean('zen-mode-enabled'))
                 this._zen?.activate();
@@ -195,6 +212,7 @@ export default class MakExtension extends Extension {
         }
 
         try { this._animations?.disable(); } catch (e) {}
+        try { this._widgets?.disable(); } catch (e) {}
         try { this._zen?.disable(); } catch (e) {}
         try { this._dock?.disable(); } catch (e) {}
         try { this._topbar?.disable(); } catch (e) {}
@@ -206,6 +224,7 @@ export default class MakExtension extends Extension {
         try { this._design?.disable(); } catch (e) {}
 
         this._animations = null;
+        this._widgets = null;
         this._design = null;
 
         this._zen = null;
