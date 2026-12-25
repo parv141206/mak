@@ -1,0 +1,104 @@
+--- a/src/WindowGeometry.hpp
++++ b/src/WindowGeometry.hpp
+@@ -3,10 +3,31 @@
+ #include <hyprland/src/desktop/view/window/Window.hpp>
+ #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
+ #include <hyprland/src/render/OpenGL.hpp>
++#include <hyprland/src/desktop/view/window/WindowMetadata.hpp>
+ #include <hyprutils/math/Box.hpp>
+ #include <optional>
+
+ namespace WindowGeometry {
++
++// The Kitty title is reserved outside the main surface. Damage, sampling,
++// live compositing and snapshots must see the same exterior contour.
++inline double titleHeight(const PHLWINDOW& window) {
++    if (window && window->metadata().appID() == "kitty") {
++        for (const auto& decoration : window->presentation().decorations()) {
++            if (decoration->getDisplayName() == "Quickintosh Terminal")
++                return decoration->getPositioningInfo().desiredExtents.topLeft.y;
++        }
++    }
++    return 0;
++}
++
++inline CBox glassBounds(const PHLWINDOW& window) {
++    auto box = window->getWindowMainSurfaceBox();
++    const auto height = titleHeight(window);
++    box.y -= height;
++    box.h += height;
++    return box;
++}
+
+ // Monitor-local physical pixels in render space, which is also the work
+ // buffer's pixel space: Hyprland draws the whole pass unrotated, so a rotated
+@@ -20,7 +41,7 @@
+         ? workspace->m_renderOffset->value()
+         : Vector2D();
+
+-    auto box = window->getWindowMainSurfaceBox();
++    auto box = glassBounds(window);
+     box.translate(workspaceOffset);
+     box.translate(-monitor->m_position + window->presentation().floatingOffset());
+     box.scale(monitor->m_scale);
+@@ -38,7 +59,7 @@
+         return std::nullopt;
+
+     const auto workspace = window->m_workspace;
+-    auto box = window->getWindowMainSurfaceBox();
++    auto box = glassBounds(window);
+
+     // A slide translates content under a still window with no geometry change
+     // of its own; only relevant while the workspace is actually animating.
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -32,6 +32,8 @@
+ #include <hyprland/src/render/Renderer.hpp>
+ #include <hyprland/src/render/pass/Pass.hpp>
+ #include <hyprland/src/render/pass/SurfacePassElement.hpp>
++#include <hyprland/src/desktop/view/window/WindowEffectsController.hpp>
++#include "WindowGeometry.hpp"
+ #include <hyprland/src/helpers/Color.hpp>
+ #include <hyprland/src/config/ConfigManager.hpp>
+ #include <hyprland/src/config/supplementary/propRefresher/PropRefresher.hpp>
+@@ -572,6 +574,40 @@
+     if (!el || el->type() != EK_SURFACE) {
+         callOriginalRenderPassAdd(pass, std::move(el));
+         return;
++    }
++
++    // Only the two lower client corners are exterior. Split the original
++    // surface into disjoint physical clips, retaining its texture and UVs.
++    // Transformed source passes ignore clips and must never be drawn twice.
++    auto* client = static_cast<CSurfacePassElement*>(el.get());
++    auto& d = client->m_data;
++    if (d.mainSurface && !d.popup && d.decorate && !d.dontRound && d.rounding > 0 &&
++        d.pMonitor && d.surface && WindowGeometry::titleHeight(d.pWindow) > 0 &&
++        !d.pWindow->effects().hasActiveTransformers()) {
++        auto pixels = client->getTexBox();
++        pixels.scale(d.pMonitor->m_scale).round();
++        if (pixels.h > d.rounding * 2) {
++            auto top = pixels;
++            top.h = d.rounding;
++            pixels.y += top.h;
++            pixels.h -= top.h;
++            if (!d.clipBox.empty()) {
++                top = CRegion(top).intersect(d.clipBox).getExtents();
++                pixels = CRegion(pixels).intersect(d.clipBox).getExtents();
++            }
++            if (!top.empty()) {
++                auto square = d;
++                square.clipBox = top;
++                square.dontRound = true;
++                // Keep the original rounding inset for conservative occlusion.
++                callOriginalRenderPassAdd(pass, makeUnique<CSurfacePassElement>(square));
++            }
++            if (!pixels.empty()) {
++                d.clipBox = pixels;
++                callOriginalRenderPassAdd(pass, std::move(el));
++            }
++            return;
++        }
+     }
+
+     // Feature off (never enabled, or turned off this session): skip every

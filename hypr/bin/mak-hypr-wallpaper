@@ -1,0 +1,15 @@
+#!/bin/bash
+# Show the same wallpaper as GNOME (org.gnome.desktop.background), via awww.
+# Re-run it (or `mak-hypr-wallpaper /path/to/img`) to change it, with a fade.
+img=${1:-}
+if [ -z "$img" ]; then
+    scheme=$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)
+    key=picture-uri; [ "$scheme" = "'prefer-dark'" ] && key=picture-uri-dark
+    uri=$(gsettings get org.gnome.desktop.background $key 2>/dev/null | tr -d "'")
+    [ -z "$uri" ] && uri=$(gsettings get org.gnome.desktop.background picture-uri 2>/dev/null | tr -d "'")
+    img=$(python3 -c 'import sys,urllib.parse as u; print(u.unquote(u.urlparse(sys.argv[1]).path))' "$uri" 2>/dev/null)
+fi
+[ -f "$img" ] || img=/usr/share/hypr/wall2.png
+pgrep -u "$UID" -x awww-daemon >/dev/null || { setsid awww-daemon >/dev/null 2>&1 < /dev/null & sleep 0.4; }
+for _ in 1 2 3 4 5 6 7 8 9 10; do awww query >/dev/null 2>&1 && break; sleep 0.2; done
+exec awww img "$img" --transition-type fade --transition-duration 0.6 --transition-fps 120 --resize crop

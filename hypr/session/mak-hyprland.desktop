@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Mak (Hyprland)
+Comment=macOS-style Hyprland session with liquid glass (mak)
+Exec=@LAUNCHER@
+Type=Application
+DesktopNames=Hyprland
+Keywords=tiling;wayland;compositor;mak;

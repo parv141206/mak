@@ -1,0 +1,32 @@
+--- a/src/GlassLayerSurface.cpp
++++ b/src/GlassLayerSurface.cpp
+@@ -336,6 +336,10 @@
+ }
+
+ std::optional<CBox> CGlassLayerSurface::sampleRegionBox(PHLMONITOR monitor, const CBox& layerBox) const {
++    const auto layer = m_layerSurface.lock();
++    if (layer && layer->m_namespace == "quickshell:statusmenu") {
++        if (const auto bounds = regionBoundingBoxAbsolute(monitor, layerBox)) return bounds;
++    }
+     if (resolveMaskSource() != EMaskSource::PROTOCOL_REGION)
+         return std::nullopt;
+
+@@ -773,6 +777,18 @@
+         maskInfo.glassBoxSizePx = Vector2D(plate.w, plate.h);
+     }
+
++    // The status host spans the screen, while only the rounded menu is glass.
++    // Its protocol region supplies stable geometry; raster alpha supplies the
++    // fade. Keep the ordinary shadow outside this analytic shape, untouched.
++    if (layerSurface->m_namespace == "quickshell:statusmenu") {
++        if (const auto plate = regionBoundingBoxAbsolute(monitor, box)) {
++            cornerRadius = std::min(12.0f * static_cast<float>(monitor->m_scale),
++                static_cast<float>(std::min(plate->w, plate->h)) / 2.0f);
++            maskInfo.glassBoxOffsetPx = Vector2D(plate->x - box.x, plate->y - box.y);
++            maskInfo.glassBoxSizePx = Vector2D(plate->w, plate->h);
++        }
++    }
++
+     // A region-mode sample covers only the region's bounding box, smaller than
+     // the full-layer quad: remap the quad UV into that texture (toSampleBoxUV()
+     // in Shaders.hpp). Keyed on the box the cached texture was taken from, not

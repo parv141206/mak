@@ -1,0 +1,47 @@
+diff --git a/hyprbars/main.cpp b/hyprbars/main.cpp
+index 3d88b57..1ac9709 100644
+--- a/hyprbars/main.cpp
++++ b/hyprbars/main.cpp
+@@ -14,6 +14,11 @@
+ #include <hyprland/src/config/lua/bindings/LuaBindingsInternal.hpp>
+ #include <hyprland/src/config/lua/types/LuaConfigColor.hpp>
+ #include <hyprland/src/state/MonitorState.hpp>
++#include <hyprland/src/protocols/XDGShell.hpp>
++// mak: read which toplevels asked for server-side decorations (the map is private upstream).
++#define private public
++#include <hyprland/src/protocols/XDGDecoration.hpp>
++#undef private
+ 
+ #include <algorithm>
+ 
+@@ -30,8 +35,29 @@ APICALL EXPORT std::string PLUGIN_API_VERSION() {
+     return HYPRLAND_API_VERSION;
+ }
+ 
++// mak: only decorate windows that do not draw their own title bar.
++// Wayland: the client bound xdg-decoration and did not ask for client-side mode
++// (kitty, foot, Qt, Chrome/Electron with the system title bar). GTK/libadwaita
++// never bind it, so CSD apps keep their own header bars.
++// X11: everything except windows whose Motif hints ask for no decorations.
++static bool wantsServerSideBar(PHLWINDOW window) {
++    if (window->backend().isX11())
++        return !window->backend().traits().suggestsNoBorder;
++    if (!PROTO::xdgDecoration)
++        return false;
++    for (const auto& [toplevel, deco] : PROTO::xdgDecoration->m_decorations) {
++        if (!deco || !toplevel)
++            continue;
++        const auto TL = CXDGToplevelResource::fromResource(toplevel);
++        if (!TL || TL->m_window.lock() != window)
++            continue;
++        return deco->mostRecentlyRequested != 1 /* ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE */;
++    }
++    return false;
++}
++
+ static void onNewWindow(PHLWINDOW window) {
+-    if (true) {
++    if (wantsServerSideBar(window)) {
+         if (std::ranges::any_of(window->presentation().decorations(), [](const auto& d) { return d->getDisplayName() == "Hyprbar"; }))
+             return;
+ 

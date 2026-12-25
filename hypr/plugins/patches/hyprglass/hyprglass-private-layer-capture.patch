@@ -1,0 +1,110 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -418,6 +418,8 @@
+     }
+ }
+
++static std::unordered_map<Desktop::View::CLayerSurface*, std::shared_ptr<CGlassLayerSurface>> captureLayerStates;
++
+ static void hkRenderLayer(Render::IHyprRenderer* thisptr, Render::CRenderContext& ctx, PHLLS layerSurface,
+                            PHLMONITOR monitor, const Time::steady_tp& now, bool popups, bool lockscreen, bool workspaceScene) {
+     const auto& config = g_pGlobalState->config;
+@@ -439,7 +441,8 @@
+     // Leave a foreign render entirely alone: no cache creation, no generation bump,
+     // no layer registration. Its framebuffer holds content the real frame must not
+     // inherit, and its geometry is not the one our caches are keyed on.
+-    if (RenderGuards::isForeignRender(ctx)) {
++    const bool privateCapture = ctx.m_renderingCapture && ctx.readOnlyEffects();
++    if (RenderGuards::isForeignRender(ctx) && !privateCapture) {
+         ((renderLayerFn)g_pGlobalState->renderLayerHook->m_original)(thisptr, ctx, layerSurface, monitor, now, popups, lockscreen, workspaceScene);
+         return;
+     }
+@@ -449,14 +452,23 @@
+         return;
+     }
+
++    // A filtered export must retain both the native glass mask and independent
++    // samples. Falling back to renderLayer's native blur covers the whole
++    // transparent Dock/menubar surface and produces a full-width blur strip.
++    if (privateCapture && layerSurface && layerSurface->m_ruleApplicator->noScreenShare().valueOrDefault()) {
++        ((renderLayerFn)g_pGlobalState->renderLayerHook->m_original)(thisptr, ctx, layerSurface, monitor, now, popups, lockscreen, workspaceScene);
++        return;
++    }
++    auto& layerStates = privateCapture ? captureLayerStates : g_pGlobalState->layerSurfaces;
++
+     // Prune dead layer surfaces whose weak_ptr has expired (layer was destroyed
+     // but never got a replacement at the same raw pointer address)
+-    std::erase_if(g_pGlobalState->layerSurfaces, [](const auto& pair) {
++    std::erase_if(layerStates, [](const auto& pair) {
+         return !pair.second->getLayerSurface();
+     });
+
+     // layers:enabled can be turned off by hyprctl eval without a config reload: the fields go with it
+-    if (g_pGlobalState->contourScratch.users > 0 && !(config.layersEnabled && **config.layersEnabled))
++    if (!privateCapture && g_pGlobalState->contourScratch.users > 0 && !(config.layersEnabled && **config.layersEnabled))
+         releaseContourFields(true);
+
+     // Only inject glass on the main surface pass, not popups
+@@ -464,7 +476,6 @@
+         // Lazy-create per-layer state, replacing stale entries whose weak ref died
+         // (can happen when a new CLayerSurface is allocated at the same address)
+         auto* rawPtr = layerSurface.get();
+-        auto& layerStates = g_pGlobalState->layerSurfaces;
+         auto it = layerStates.find(rawPtr);
+         if (it != layerStates.end() && !it->second->getLayerSurface()) {
+             it->second = std::make_shared<CGlassLayerSurface>(layerSurface);
+@@ -491,6 +502,10 @@
+         if (maskSource != CGlassLayerSurface::EMaskSource::CONTOUR)
+             it->second->releaseContour();
+         if (maskSource == CGlassLayerSurface::EMaskSource::NONE) {
++            // An empty/unbound protocol mask means no glass, not an unmasked
++            // native blur rectangle spanning the transparent export surface.
++            std::optional<SLayerBlurSuppression> captureSuppression;
++            if (privateCapture) captureSuppression.emplace(layerSurface->wlSurface());
+             ((renderLayerFn)g_pGlobalState->renderLayerHook->m_original)(thisptr, ctx, layerSurface, monitor, now, popups, lockscreen, workspaceScene);
+             return;
+         }
+@@ -522,7 +537,7 @@
+         CGlassLayerCompositeElement::SGlassLayerCompositeData postData{it->second, alpha, maskSource};
+         g_pHyprRenderer->currentPass(ctx).add(makeUnique<CGlassLayerCompositeElement>(postData));
+
+-        it->second->damageIfMoved();
++        if (!privateCapture) it->second->damageIfMoved();
+         return;
+     }
+
+@@ -1018,6 +1033,7 @@
+         g_pGlobalState->renderPassAddHook = nullptr;
+     }
+
++    captureLayerStates.clear();
+     g_pGlobalState->layerSurfaces.clear();
+     g_pGlobalState->subsurfaceGlass.clear();
+     g_pGlobalState->shaderManager.destroy();
+--- a/src/GlassLayerSurface.cpp
++++ b/src/GlassLayerSurface.cpp
+@@ -46,6 +46,7 @@
+ }
+
+ bool CGlassLayerSurface::resolveXray() const {
++    if (g_pHyprRenderer->context().readOnlyEffects()) return false;
+     // A background or bottom layer would sample its own previous output from
+     // the snapshot, and live sampling already shows nothing but what is under it.
+     const auto layerSurface = m_layerSurface.lock();
+@@ -144,6 +145,8 @@
+         case ELayerMaskMode::REGION:
+             return (hasEffect && !regionEmpty) ? EMaskSource::PROTOCOL_REGION : EMaskSource::NONE;
+         case ELayerMaskMode::CONTOUR:
++            // Export masks use their own surface alpha, never a live contour cache.
++            if (g_pHyprRenderer->context().readOnlyEffects()) return EMaskSource::ALPHA_THRESHOLD;
+             return g_pGlobalState->contourUnavailable ? EMaskSource::ALPHA_THRESHOLD : EMaskSource::CONTOUR;
+         case ELayerMaskMode::AUTO:
+         default:
+@@ -340,6 +343,7 @@
+ }
+
+ bool CGlassLayerSurface::wantsBackgroundResample(PHLMONITOR monitor, const CBox& layerBox, bool xray) const {
++    if (g_pHyprRenderer->context().readOnlyEffects()) return true;
+     const auto layerSurface = m_layerSurface.lock();
+     if (!layerSurface)
+         return true;

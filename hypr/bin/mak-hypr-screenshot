@@ -1,0 +1,15 @@
+#!/bin/bash
+# macOS-style screenshots: screen | area | window. Saved to ~/Pictures/Screenshots and copied.
+set -u
+dir=$(xdg-user-dir PICTURES 2>/dev/null || echo "$HOME/Pictures")/Screenshots
+mkdir -p "$dir"
+file="$dir/Screenshot $(date '+%Y-%m-%d at %H.%M.%S').png"
+case "${1:-screen}" in
+    screen) grim "$file" ;;
+    area)   geo=$(slurp -d -b '#00000040' -c '#ffffffcc' -w 1) || exit 0; grim -g "$geo" "$file" ;;
+    window) geo=$(hyprctl activewindow -j | python3 -c 'import json,sys; w=json.load(sys.stdin); print("%d,%d %dx%d" % (*w["at"], *w["size"]))' 2>/dev/null) || exit 1
+            grim -g "$geo" "$file" ;;
+    *) echo "usage: $0 screen|area|window" >&2; exit 2 ;;
+esac || exit 1
+wl-copy --type image/png < "$file"
+notify-send -a Screenshot -i "$file" "Screenshot" "Saved to $(basename "$file")" 2>/dev/null || true

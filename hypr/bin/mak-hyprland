@@ -1,0 +1,24 @@
+#!/bin/bash
+# Start the mak Hyprland session with its own config (never ~/.config/hypr).
+MAK=${MAK_HYPR_DIR:-$HOME/.local/share/mak-hypr}
+export MAK_HYPR_DIR=$MAK
+CONF=$MAK/compositor/hyprland.lua
+[ -f "$CONF" ] || { echo "mak-hyprland: $CONF missing; run hypr/install.sh" >&2; exit 1; }
+
+# Same cursor as GNOME (read-only gsettings lookup).
+theme=$(gsettings get org.gnome.desktop.interface cursor-theme 2>/dev/null | tr -d "'")
+if [ -z "$theme" ] || [ "$theme" = default ]; then
+    inh=$(sed -n 's/^Inherits=//p' "$HOME/.icons/default/index.theme" 2>/dev/null | head -1)
+    theme=${inh:-$theme}
+fi
+export XCURSOR_THEME=${theme:-MacTahoe-cursors}
+export XCURSOR_SIZE=$(gsettings get org.gnome.desktop.interface cursor-size 2>/dev/null || echo 24)
+export XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland XDG_SESSION_TYPE=wayland
+
+mkdir -p "$HOME/.local/state/mak-hypr"
+LOG=$HOME/.local/state/mak-hypr/hyprland.log
+[ -f "$LOG" ] && mv -f "$LOG" "$LOG.old"
+if command -v start-hyprland >/dev/null && [ "${MAK_HYPR_NO_WATCHDOG:-0}" != 1 ]; then
+    exec start-hyprland -- --config "$CONF" >"$LOG" 2>&1
+fi
+exec Hyprland --config "$CONF" >"$LOG" 2>&1

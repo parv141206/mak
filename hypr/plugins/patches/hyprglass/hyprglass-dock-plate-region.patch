@@ -1,0 +1,21 @@
+--- a/src/GlassLayerSurface.cpp
++++ b/src/GlassLayerSurface.cpp
+@@ -746,6 +746,18 @@
+         }
+     }
+ 
++    // Dock icons and tooltips share a layer with the plate, but are not glass.
++    // Its protocol region tracks only the plate as it magnifies or slides. Use
++    // an analytic rounded rectangle instead of tracing their raster alpha.
++    if (layerSurface->m_namespace == "quickshell:dock" && maskSource == EMaskSource::PROTOCOL_REGION &&
++        !m_cachedTransformedRegion.empty()) {
++        const CBox plate = m_cachedTransformedRegion.getExtents();
++        cornerRadius = std::min(24.0f * static_cast<float>(monitor->m_scale),
++                                static_cast<float>(std::min(plate.w, plate.h)) / 2.0f);
++        maskInfo.glassBoxOffsetPx = Vector2D(plate.x - box.x, plate.y - box.y);
++        maskInfo.glassBoxSizePx = Vector2D(plate.w, plate.h);
++    }
++
+     // A region-mode sample covers only the region's bounding box, smaller than
+     // the full-layer quad: remap the quad UV into that texture (toSampleBoxUV()
+     // in Shaders.hpp). Keyed on the box the cached texture was taken from, not

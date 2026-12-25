@@ -1,0 +1,15 @@
+#!/bin/bash
+# start | restart | stop the mak Quickshell shell.
+MAK=${MAK_HYPR_DIR:-$HOME/.local/share/mak-hypr}
+SHELL_DIR=$MAK/shell
+log=${XDG_RUNTIME_DIR:-/tmp}/mak-hypr-shell.log
+stop() { pkill -f -- "qs -p $SHELL_DIR\$" 2>/dev/null; pkill -f -- "quickshell -p $SHELL_DIR\$" 2>/dev/null; sleep 0.3; }
+start() {
+    [ -f "$SHELL_DIR/shell.qml" ] || { echo "mak-hypr-shell: no shell at $SHELL_DIR" >>"$log"; exit 0; }
+    setsid qs -p "$SHELL_DIR" >>"$log" 2>&1 < /dev/null &
+}
+case "${1:-start}" in
+    start)   start ;;
+    restart) stop; start ;;
+    stop)    stop ;;
+esac

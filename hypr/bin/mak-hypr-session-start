@@ -1,0 +1,65 @@
+#!/bin/bash
+# Runs once when the mak Hyprland session starts (exec'd from hyprland.lua).
+MAK=${MAK_HYPR_DIR:-$HOME/.local/share/mak-hypr}
+BIN=$MAK/bin
+log=${XDG_RUNTIME_DIR:-/tmp}/mak-hypr-session.log
+exec >>"$log" 2>&1
+echo "== $(date) session start"
+
+# Wallpaper: the shell draws it (layer "mak-wallpaper"); fall back to awww if it doesn't.
+(
+    for _ in $(seq 1 25); do
+        hyprctl layers 2>/dev/null | grep -q 'namespace: mak-wallpaper' && exit 0
+        sleep 0.2
+    done
+    exec "$BIN/mak-hypr-wallpaper"
+) &
+
+if [ "${MAK_HYPR_SANDBOX:-0}" = 1 ]; then
+    echo "sandbox: skipping portals, polkit, idle, design engine"
+    exit 0
+fi
+
+# Session environment for D-Bus / systemd activated apps and the portals.
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
+    XDG_SESSION_DESKTOP HYPRLAND_INSTANCE_SIGNATURE XCURSOR_THEME XCURSOR_SIZE QT_QPA_PLATFORMTHEME MAK_HYPR_DIR
+# A portal left over from a GNOME login would keep the GNOME backend: restart on the Hyprland one.
+systemctl --user stop xdg-desktop-portal-gnome.service xdg-desktop-portal.service 2>/dev/null
+systemctl --user start xdg-desktop-portal-hyprland.service 2>/dev/null || /usr/lib/xdg-desktop-portal-hyprland &
+sleep 0.5
+systemctl --user start xdg-desktop-portal.service 2>/dev/null || /usr/lib/xdg-desktop-portal &
+
+# Authentication dialogs.
+if [ -x /usr/lib/hyprpolkitagent/hyprpolkitagent ]; then
+    systemctl --user start hyprpolkitagent.service 2>/dev/null || setsid /usr/lib/hyprpolkitagent/hyprpolkitagent &
+elif [ -x /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 ]; then
+    setsid /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
+fi
+
+# GNOME keyring (secrets for browsers, git, Wi-Fi) – already unlocked by PAM at login.
+command -v gnome-keyring-daemon >/dev/null && gnome-keyring-daemon --start --components=secrets,pkcs11 >/dev/null
+
+# Idle: dim, lock, screen off, suspend.
+pkill -u "$UID" -x hypridle; setsid hypridle --config "$MAK/compositor/hypridle.conf" &
+
+# The mak design engine (same as the GNOME autostart entry): writes the GTK 3/4,
+# libadwaita and Chromium theme for the session and follows live changes.
+# It only uses gsettings/dconf, so it works outside GNOME too; it restores the
+# previous look when the session ends.
+DESIGN=$HOME/.local/share/gnome-shell/extensions/mak@local/design
+if [ -d "$DESIGN/makdesign" ] && ! pgrep -u "$UID" -f 'makdesign session' >/dev/null; then
+    setsid env PYTHONPATH="$DESIGN" python3 -m makdesign session &
+fi
+
+# Follow light/dark switches: the title bars and glass theme are read at config load.
+(
+    last=$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)
+    gsettings monitor org.gnome.desktop.interface color-scheme 2>/dev/null | while read -r _ val; do
+        [ "$val" = "$last" ] && continue
+        last=$val; sleep 0.3; hyprctl reload >/dev/null
+    done
+) &
+
+# Clipboard history for the shell, when available.
+command -v cliphist >/dev/null && { setsid wl-paste --watch cliphist store & }
+wait

@@ -1,0 +1,79 @@
+--- a/src/BackgroundDamageObserver.cpp
++++ b/src/BackgroundDamageObserver.cpp
+@@ -9,7 +9,9 @@
+ #include <hyprland/src/desktop/view/LayerSurface.hpp>
+ #include <hyprland/src/desktop/view/WLSurface.hpp>
+ #include <hyprland/src/desktop/view/window/Window.hpp>
++#include <hyprland/src/desktop/state/ViewState.hpp>
+ #include <hyprland/src/event/EventBus.hpp>
++#include <hyprland/src/managers/fullscreen/FullscreenController.hpp>
+ #include <hyprland/src/protocols/XDGShell.hpp>
+ #include <hyprland/src/protocols/LayerShell.hpp>
+ #include <hyprland/src/protocols/core/Compositor.hpp>
+@@ -90,6 +92,36 @@
+         return !window->m_workspace || window->m_workspace->visible();
+     }
+ 
++    // Whether `upper` is certainly composited after `lower`, so that its content
++    // can never be part of the background `lower` samples. Hyprland draws tiled,
++    // then floating, then pinned windows, the last two in list order. Anything
++    // less clear (tiled neighbours, fullscreen, other workspaces) answers no,
++    // which only costs a resample.
++    bool drawnAbove(const PHLWINDOW& upper, const PHLWINDOW& lower) {
++        if (!upper || !lower || !upper->m_workspace || upper->m_workspace != lower->m_workspace ||
++            Fullscreen::controller()->hasFullscreen(upper->m_workspace))
++            return false;
++
++        const auto tier = [](const PHLWINDOW& window) {
++            if (!window->isFloating())
++                return 0;
++            return (window->m_state & WINDOW_STATE_PINNED) ? 2 : 1;
++        };
++        const int upperTier = tier(upper), lowerTier = tier(lower);
++        if (upperTier != lowerTier)
++            return upperTier > lowerTier;
++        if (upperTier == 0)
++            return false;
++
++        for (const auto& window : Desktop::viewState()->windows()) {
++            if (window == upper)
++                return false;
++            if (window == lower)
++                return true;
++        }
++        return false;
++    }
++
+     // A self-sampling window draws its own content into its glass, so a commit that
+     // changes that content changes the whole pane. Hyprland only copies the damaged
+     // region out of the offload framebuffer (OpenGL.cpp end()), so without widening
+@@ -221,13 +253,17 @@
+             return;
+ 
+         CRegion damage = wlSurface->computeDamage(box);
+-        if (damage.empty())
+-            return;
+ 
+         // X11 clients draw at their own scale; only a window root carries it
+         if (viewWindow && viewWindow->backend().isX11() && viewWindow->backend().surfaceScale() != 1.f)
+             damage.scale(1.0 / viewWindow->backend().surfaceScale());
+ 
++        // Hyprland's own commit handler ran first and took a GPU buffer's damage:
++        // accumulateBufferDamage() hands it out once. The damage bit is set, so
++        // anything in the surface may have changed. (Upstream fix, HyprGlass 1.1.1.)
++        if (damage.empty())
++            damage = CRegion(CBox{0.0, 0.0, box->w, box->h});
++
+         // the animated origin, not Hyprland's animation goal: it is where the
+         // content is actually drawn this frame
+         damage.translate(box->pos());
+@@ -298,6 +334,9 @@
+                 if (!paddedBox || !paddedBox->overlaps(damagedBox))
+                     continue;
+ 
++                if (drawnAbove(committingWindow, window))
++                    continue;
++
+                 decoration->markBackgroundDirty();
+             }
+         }
