@@ -287,13 +287,15 @@ pcall(function()
     hg.layer("mak-notifications", { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
     hg.layer("mak-osd",           { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
     hg.layer("mak-switcher",      { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
+    hg.layer("mak-menu",          { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
+    hg.layer("mak-overview",      { exclude = true })   -- draws its own blurred backdrop
     hg.layer("mak-lock",          { exclude = true })
     hg.layer("hyprpicker",        { exclude = true })
     hg.layer("selection",         { exclude = true })   -- slurp
 end)
 
 -- Without the plugin, give the shell layers Hyprland's (cheaper) blur instead.
-for _, ns in ipairs({ "mak-bar", "mak-dock", "mak-cc", "mak-spotlight", "mak-notifications", "mak-osd", "mak-switcher" }) do
+for _, ns in ipairs({ "mak-bar", "mak-dock", "mak-cc", "mak-spotlight", "mak-notifications", "mak-osd", "mak-switcher", "mak-menu" }) do
     hl.layer_rule({
         name = "blur-" .. ns,
         match = { namespace = "^" .. ns .. "$" },
@@ -305,7 +307,7 @@ end
 -- The shell animates its own panels in QML; a second compositor fade looks doubled.
 hl.layer_rule({
     name = "mak-shell-owned-animation",
-    match = { namespace = "^mak-(cc|spotlight|notifications|osd|switcher|lock)$" },
+    match = { namespace = "^mak-(cc|spotlight|notifications|osd|switcher|lock|menu|overview)$" },
     no_anim = true,
 })
 hl.layer_rule({ name = "no-anim-slurp", match = { namespace = "^(selection|hyprpicker)$" }, no_anim = true })
@@ -458,6 +460,9 @@ bind(M .. " + TAB",         hl.dsp.exec_cmd(ipc("switcher", "next")),           
 bind(M .. " + SHIFT + TAB", hl.dsp.exec_cmd(ipc("switcher", "prev")),             { description = "App switcher (back)" })
 bind("ALT + TAB",           hl.dsp.exec_cmd(ipc("switcher", "next")),             { description = "App switcher" })
 bind("ALT + SHIFT + TAB",   hl.dsp.exec_cmd(ipc("switcher", "prev")),             { description = "App switcher (back)" })
+-- Safety net: commit the switcher when the modifier is released (no-op when closed).
+bind("SUPER + SUPER_L",     hl.dsp.exec_cmd(ipc("switcher", "commit")),           { release = true })
+bind("ALT + ALT_L",         hl.dsp.exec_cmd(ipc("switcher", "commit")),           { release = true })
 
 -- Windows
 bind(M .. " + Q",       hl.dsp.window.close(),                                    { description = "Close window" })
