@@ -24,10 +24,10 @@ PanelWindow {
     readonly property real fitIcon: (width - 48) / (0.32 + nApps + 0.3 * nSeps + 0.12 * Math.max(0, items.length - 1) + 0.1)
     readonly property real icon: Math.max(24, Math.min(Theme.dockIcon, Math.floor(fitIcon)))
     readonly property real maxScale: 1.7
-    readonly property real spacing: Math.round(icon * 0.12)
-    readonly property real padH: Math.round(icon * 0.16)
-    readonly property real padV: Math.round(icon * 0.14)
-    readonly property real bottomGap: 5
+    readonly property real spacing: Math.round(icon * 0.1)
+    readonly property real padH: Math.round(icon * 0.2)
+    readonly property real padV: Math.round(icon * 0.17)
+    readonly property real bottomGap: 6
     readonly property real dockH: icon + padV * 2
     readonly property real headroom: icon * (maxScale - 1) + 36   // magnified icons + tooltip
     readonly property real sepW: Math.round(icon * 0.3)
@@ -132,10 +132,15 @@ PanelWindow {
         x: (dock.width - width) / 2
         y: dock.height - dock.bottomGap - height + dock.hideOffset
         Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-        radius: Theme.version === "mojave" ? 14 : Math.min(height / 2, dock.icon * 0.5 + 6)
-        fillColor: Theme.dockFill
-        borderColor: Theme.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.08)
-        shadowStrength: 0.9
+        // Tahoe: a frosted pill, ~22 radius at 56px; Golden Gate: rounder rectangle;
+        // Mojave: the flat shelf
+        radius: Theme.version === "mojave" ? 12 : Math.round(height * (Theme.tahoe ? 0.44 : 0.3))
+        fillColor: Theme.dockTint
+        borderColor: Theme.glassHair
+        rim: Theme.dark ? 0.75 : 1
+        shadowStrength: 1.1
+        shadowBlur: 26
+        shadowY: 6
     }
 
     // hover tracking: a passive handler on the whole surface; the input mask limits it
@@ -176,8 +181,8 @@ PanelWindow {
                     visible: cell.isSep
                     anchors.centerIn: parent
                     width: 1
-                    height: dock.icon * 0.82
-                    color: Theme.dark ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(0, 0, 0, 0.16)
+                    height: dock.icon * 0.78
+                    color: Theme.dark ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(0, 0, 0, 0.18)
                 }
 
                 DockIcon {
@@ -188,7 +193,7 @@ PanelWindow {
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
                     showLabel: cell.s > 1.35 && dock.hoverAmt > 0.9
-                    dotOffset: dock.padV * 0.5
+                    dotOffset: dock.padV * 0.55
                 }
             }
         }

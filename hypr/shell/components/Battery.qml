@@ -2,38 +2,52 @@ import QtQuick
 import qs.theme
 
 // macOS menu bar battery glyph: rounded outline, nub, fill level, bolt when charging.
+// With showPercent the level is written inside the glyph, like the GNOME mak rice.
 Item {
     id: bat
     property real level: 1          // 0..1
     property bool charging: false
+    property bool showPercent: false
     property color color: Theme.label
-    implicitWidth: 25
-    implicitHeight: 12
+    readonly property bool low: level <= 0.1 && !charging
+    implicitWidth: body.width + 3
+    implicitHeight: 13
 
     Rectangle {
         id: body
-        width: 22; height: 11.5
+        width: bat.showPercent ? 27 : 23; height: bat.showPercent ? 13 : 11.5
         anchors.verticalCenter: parent.verticalCenter
-        radius: 3.6
+        radius: 4
         color: "transparent"
         border.width: 1
-        border.color: Qt.rgba(bat.color.r, bat.color.g, bat.color.b, 0.45)
+        border.color: Qt.rgba(bat.color.r, bat.color.g, bat.color.b, 0.42)
         Rectangle {
             x: 2; y: 2
             height: parent.height - 4
-            width: Math.max(1.5, (parent.width - 4) * Math.max(0, Math.min(1, bat.level)))
-            radius: 1.8
-            color: bat.charging ? Theme.green : (bat.level <= 0.1 ? Theme.red : bat.color)
+            width: Math.max(2, (parent.width - 4) * Math.max(0, Math.min(1, bat.level)))
+            radius: 2.2
+            color: bat.charging ? Theme.green : (bat.low ? Theme.red : (bat.showPercent ? Qt.rgba(bat.color.r, bat.color.g, bat.color.b, 0.32) : bat.color))
             Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+        }
+        Text {
+            visible: bat.showPercent && !bat.charging
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: 0.5
+            text: Math.round(bat.level * 100)
+                        color: bat.color
+            font.family: Theme.fontText
+            font.pixelSize: 9
+            font.weight: Font.Bold
+            font.features: { "tnum": 1 }
         }
     }
     Rectangle {
         anchors.left: body.right
         anchors.leftMargin: 1
         anchors.verticalCenter: body.verticalCenter
-        width: 1.6; height: 4.2
-        radius: 0.8
-        color: Qt.rgba(bat.color.r, bat.color.g, bat.color.b, 0.45)
+        width: 1.8; height: 4.5
+        radius: 0.9
+        color: Qt.rgba(bat.color.r, bat.color.g, bat.color.b, 0.42)
     }
     Symbol {
         visible: bat.charging

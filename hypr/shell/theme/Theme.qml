@@ -64,6 +64,17 @@ Singleton {
     readonly property color tooltipFg: m?.tooltip?.fg ?? (dark ? "#f5ffffff" : "#4c4c4c")
     readonly property color controlBg: m?.control_bg ?? fill
     readonly property color sliderTrack: m?.slider_track ?? fill
+    // Tahoe liquid glass: a low-alpha tint over the compositor's blur/refraction. Kept
+    // above the glass mask threshold (0.2) so hyprglass / Hyprland blur picks the body up.
+    readonly property bool tahoe: version === "tahoe"
+    readonly property color glassTint: tahoe ? (dark ? Qt.rgba(0.06, 0.06, 0.07, 0.34) : Qt.rgba(0.99, 0.99, 1, 0.32))
+                                             : (dark ? Qt.rgba(0.12, 0.12, 0.13, 0.62) : Qt.rgba(0.97, 0.97, 0.98, 0.66))
+    readonly property color glassHair: dark ? Qt.rgba(0, 0, 0, 0.30) : Qt.rgba(0, 0, 0, 0.05)
+    // the dock: same glass, a touch clearer in light mode (Tahoe's dock shows the wallpaper)
+    readonly property color dockTint: tahoe ? (dark ? Qt.rgba(0.06, 0.06, 0.07, 0.30) : Qt.rgba(0.99, 0.99, 1, 0.26)) : dockFill
+    // a control (circle, pill) that sits on glass, off state
+    readonly property color controlOff: dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.42)
+    readonly property color controlOffHover: dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.6)
     // Control Center module tiles sit on the glass as lighter/darker glass
     readonly property color tileFill: dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.55)
     readonly property color tileBorder: dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.7)
@@ -112,6 +123,18 @@ Singleton {
     }
 
     function refresh() { getter.running = true; }
+
+    // Is hyprglass refracting the shell layers? Then Glass skips its own lensing band.
+    property bool compositorGlass: Quickshell.env("MAK_COMPOSITOR_GLASS") === "1"
+    Process {
+        id: pluginCheck
+        running: true
+        command: ["sh", "-c", "hyprctl plugin list 2>/dev/null | grep -qi hyprglass && echo 1 || echo 0"]
+        stdout: StdioCollector { onStreamFinished: if (text.trim() === "1") root.compositorGlass = true }
+    }
+    // the compositor may load the plugin after the shell starts
+    Timer { interval: 4000; running: !root.compositorGlass; repeat: true; property int n: 0
+        onTriggered: { if (++n > 4) stop(); pluginCheck.running = true; } }
 
     Process {
         id: getter

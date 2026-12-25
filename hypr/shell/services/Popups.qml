@@ -9,6 +9,7 @@ Singleton {
     id: root
     property bool ccOpen: false
     property bool spotlightOpen: false
+    property string spotlightSeed: ""      // query to pre-fill on the next open
     property string menuOpen: ""          // "" | "apple" | ...
     property var menuScreen: null
     property bool switcherOpen: false

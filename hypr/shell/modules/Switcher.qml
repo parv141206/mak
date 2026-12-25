@@ -118,7 +118,7 @@ PanelWindow {
         width: row.width + 24
         height: sw.cell + 24 + 26
         radius: Theme.version === "mojave" ? 18 : 30
-        fillColor: Theme.dark ? Qt.rgba(0.13, 0.13, 0.14, 0.6) : Qt.rgba(0.95, 0.95, 0.96, 0.62)
+        fillColor: Theme.tahoe ? (Theme.dark ? Qt.rgba(0.07, 0.07, 0.08, 0.4) : Qt.rgba(0.99, 0.99, 1, 0.38)) : (Theme.dark ? Qt.rgba(0.13, 0.13, 0.14, 0.6) : Qt.rgba(0.95, 0.95, 0.96, 0.62))
         shadowBlur: 36
         shadowY: 10
         scale: sw.open ? 1 : 0.96

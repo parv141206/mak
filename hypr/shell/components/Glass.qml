@@ -1,46 +1,47 @@
 import QtQuick
-import QtQuick.Effects
 import qs.theme
 
-// A liquid glass surface: soft shadow + one shader pass (tinted body, lensing band,
-// specular rim, hairline). The compositor blurs whatever is behind it (layer rule
-// `blur` + `ignore_alpha` on the mak-* namespaces), so the body only needs to be
-// translucent. Children go on top.
+// A liquid glass surface in one shader pass: soft drop shadow (outside the shape only),
+// low-alpha tinted body, bright 1px specular rim, hairline. The compositor blurs and
+// refracts whatever is behind it (hyprglass layer rules on the mak-* namespaces, or
+// Hyprland blur with ignore_alpha as the fallback), so the body is just a light tint.
+// When hyprglass is active the shader's own lensing band is off, so the edge is not
+// refracted twice. Children go on top.
 Item {
     id: g
     property real radius: Theme.popoverRadius
     property color fillColor: Theme.glassFill
     property color borderColor: Theme.glassBorder
     property real rim: Theme.glassRim
-    property real band: Theme.glassBand
+    property real band: Theme.compositorGlass ? 0 : Theme.glassBand
     property real bandWidth: Theme.glassBandWidth
     property bool shadow: true
     property real shadowStrength: 1
-    property real shadowBlur: 28
-    property real shadowY: 8
+    property real shadowBlur: 30
+    property real shadowY: 10
 
-    // Keep the shadow under the layer's ignore_alpha (0.2) so the compositor does not
-    // blur the area under the shadow.
-    RectangularShadow {
-        visible: g.shadow
-        anchors.fill: parent
-        radius: g.radius
-        blur: g.shadowBlur
-        spread: 0
-        offset.y: g.shadowY
-        color: Qt.rgba(0, 0, 0, (Theme.dark ? 0.17 : 0.11) * g.shadowStrength)
-    }
+    // Peak shadow alpha stays under the layers' ignore_alpha / glass mask threshold (0.2)
+    // so the compositor never blurs or refracts the shadow area.
+    readonly property real shadowAlpha: shadow ? Math.min(0.18, (Theme.dark ? 0.16 : 0.10) * shadowStrength) : 0
+    readonly property real pad: shadow ? shadowBlur + Math.abs(shadowY) : 0
 
     ShaderEffect {
-        anchors.fill: parent
+        x: -g.pad
+        y: -g.pad
+        width: g.width + g.pad * 2
+        height: g.height + g.pad * 2
         fragmentShader: Qt.resolvedUrl("../shaders/glass.frag.qsb")
         property size size: Qt.size(width, height)
+        property real pad: g.pad
         property real radius: g.radius
         property real smoothing: Theme.cornerSmoothing
         property real rim: g.rim
         property real band: g.band
         property real bandWidth: g.bandWidth
         property real dark: Theme.dark ? 1 : 0
+        property real shadowA: g.shadowAlpha
+        property real shadowBlur: Math.max(1, g.shadowBlur)
+        property real shadowY: g.shadowY
         property vector4d fill: Qt.vector4d(g.fillColor.r, g.fillColor.g, g.fillColor.b, g.fillColor.a)
         property vector4d border: Qt.vector4d(g.borderColor.r, g.borderColor.g, g.borderColor.b, g.borderColor.a)
     }

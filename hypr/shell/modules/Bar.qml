@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Services.UPower
@@ -21,16 +22,30 @@ PanelWindow {
     WlrLayershell.namespace: "mak-bar"
 
     // dark text only when light mode AND the wallpaper behind is light
-    readonly property bool darkText: !Theme.dark && Wallpaper.lightBehindBar
+    readonly property bool darkText: Theme.version === "mojave" ? !Theme.dark : (!Theme.dark && Wallpaper.lightBehindBar)
     readonly property color fg: darkText ? Qt.rgba(0, 0, 0, 0.85) : "white"
     readonly property color pill: darkText ? Qt.rgba(0, 0, 0, 0.1) : Qt.rgba(1, 1, 1, 0.22)
 
+    // Tahoe: the bar itself is clear; the glyphs sit straight on the wallpaper with a
+    // whisper of a shadow (the wallpaper layer adds the soft scrim under the bar, like
+    // the GNOME rice). Only Mojave keeps a frosted strip.
     Rectangle {
         anchors.fill: parent
-        // frosted: above the layer's ignore_alpha (0.2) so the compositor blurs it
-        color: bar.darkText ? Qt.rgba(1, 1, 1, 0.34) : (Theme.dark ? Qt.rgba(0.11, 0.11, 0.12, 0.30) : Qt.rgba(0.16, 0.16, 0.18, 0.24))
-        Behavior on color { ColorAnimation { duration: Theme.durMed } }
+        visible: Theme.version === "mojave"
+        color: Theme.dark ? Qt.rgba(0.11, 0.11, 0.12, 0.55) : Qt.rgba(0.97, 0.97, 0.98, 0.6)
     }
+
+    Item {
+        id: content
+        anchors.fill: parent
+        layer.enabled: !bar.darkText
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowColor: Qt.rgba(0, 0, 0, 0.45)
+            shadowBlur: 0.18
+            shadowVerticalOffset: 1
+            shadowHorizontalOffset: 0
+        }
 
     // ── left ─────────────────────────────────────────────────────────
     Row {
@@ -75,18 +90,11 @@ PanelWindow {
             visible: UPower.displayDevice?.isLaptopBattery ?? false
             pillColor: bar.pill
             padding: 8
-            Text {
-                text: Math.round((UPower.displayDevice?.percentage ?? 0) * 100) + "%"
-                color: bar.fg
-                font.family: Theme.fontText
-                font.pixelSize: 12
-                font.weight: Theme.menubarWeight
-                anchors.verticalCenter: parent?.verticalCenter
-            }
             Battery {
                 level: UPower.displayDevice?.percentage ?? 0
                 charging: UPower.displayDevice?.state === UPowerDeviceState.Charging || UPower.displayDevice?.state === UPowerDeviceState.FullyCharged
                 color: bar.fg
+                showPercent: true
                 anchors.verticalCenter: parent?.verticalCenter
             }
         }
@@ -133,7 +141,7 @@ PanelWindow {
             pillColor: bar.pill
             padding: 8
             Text {
-                text: Qt.formatDateTime(clock.date, "ddd MMM d") + "\u2002" + Qt.formatDateTime(clock.date, "h:mm AP")
+                text: Qt.formatDateTime(clock.date, "ddd MMM d") + "\u2003" + Qt.formatDateTime(clock.date, "h:mm AP")
                 color: bar.fg
                 font.family: Theme.fontText
                 font.pixelSize: 13
@@ -142,6 +150,8 @@ PanelWindow {
                 anchors.verticalCenter: parent?.verticalCenter
             }
         }
+    }
+
     }
 
     SystemClock { id: clock; precision: SystemClock.Minutes }

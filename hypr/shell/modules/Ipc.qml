@@ -16,6 +16,8 @@ Scope {
         function toggle(): void { Popups.toggleSpotlight(); }
         function open(): void { if (!Popups.spotlightOpen) Popups.toggleSpotlight(); }
         function close(): void { Popups.closeAll(); }
+        // open with a query already typed (scripts, launchers)
+        function search(text: string): void { Popups.spotlightSeed = text; if (!Popups.spotlightOpen) Popups.toggleSpotlight(); }
     }
     IpcHandler {
         target: "cc"

@@ -64,10 +64,12 @@ PanelWindow {
         width: 290
         height: 52
         anchors.right: parent.right
-        y: 2 - 10 * (1 - osd.progress)
+        // below any notification banners (they share the top-right corner)
+        y: 2 + Math.min(Notifs.banners.count, 4) * 92 - 10 * (1 - osd.progress)
+        Behavior on y { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
         opacity: osd.progress
         radius: 26
-        fillColor: Theme.dark ? Qt.rgba(0.13, 0.13, 0.14, 0.6) : Qt.rgba(0.97, 0.97, 0.98, 0.66)
+        fillColor: Theme.tahoe ? Theme.glassTint : (Theme.dark ? Qt.rgba(0.13, 0.13, 0.14, 0.6) : Qt.rgba(0.97, 0.97, 0.98, 0.66))
         shadowBlur: 20
         shadowY: 5
 

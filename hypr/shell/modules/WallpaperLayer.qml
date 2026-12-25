@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import qs.theme
 import qs.services
 
 // Desktop wallpaper on the background layer (namespace mak-wallpaper). Cross-fades
@@ -39,4 +40,18 @@ PanelWindow {
     }
     Layer { id: a }
     Layer { id: b }
+
+    // Menu bar scrim (Tahoe, as in the GNOME rice): the wallpaper darkens ~22% under white
+    // glyphs, fading out over ~2.5 bar heights, or brightens ~28% under black glyphs. It is
+    // part of the desktop picture, so windows cover it.
+    readonly property bool darkText: !Theme.dark && Wallpaper.lightBehindBar
+    Rectangle {
+        visible: Theme.version !== "mojave"
+        width: parent.width
+        height: Theme.barHeight * (w.darkText ? 1.6 : 2.5)
+        gradient: Gradient {
+            GradientStop { position: 0; color: w.darkText ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.22) }
+            GradientStop { position: 1; color: "transparent" }
+        }
+    }
 }

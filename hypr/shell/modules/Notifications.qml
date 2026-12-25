@@ -94,7 +94,7 @@ PanelWindow {
                 id: card
                 anchors.fill: parent
                 radius: Theme.notifRadius
-                fillColor: Theme.dark ? Qt.rgba(0.14, 0.14, 0.15, 0.62) : Qt.rgba(0.97, 0.97, 0.98, 0.66)
+                fillColor: Theme.tahoe ? (Theme.dark ? Qt.rgba(0.07, 0.07, 0.08, 0.44) : Qt.rgba(0.99, 0.99, 1, 0.48)) : (Theme.dark ? Qt.rgba(0.14, 0.14, 0.15, 0.62) : Qt.rgba(0.97, 0.97, 0.98, 0.66))
                 shadowBlur: 22
                 shadowY: 6
             }
