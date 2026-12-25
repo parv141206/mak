@@ -962,6 +962,23 @@ class MakAppWindow(Adw.ApplicationWindow):
         look.add(acc_row)
         self._sync_accent_dots()
 
+        icon_styles = [("MacTahoe-dark", "Default"), ("Mak-Icons-Dark", "Dark"),
+                       ("Mak-Icons-Clear-Dark", "Clear Dark"), ("Mak-Icons-Clear-Light", "Clear Light"),
+                       ("Mak-Icons-Tinted-blue", "Tinted")]
+        icon_styles = [(v, l) for v, l in icon_styles
+                       if any(os.path.isdir(os.path.join(r, v)) for r in
+                              (os.path.expanduser("~/.local/share/icons"), "/usr/share/icons"))]
+
+        def icons_get():
+            return self.iface.get_string("icon-theme")
+
+        def icons_set(v):
+            if icons_get() != v:
+                self.iface.set_string("icon-theme", v)
+
+        self._combo(look, "Icon Style", "App, folder and file icons, like macOS's icon & widget style",
+                    icon_styles, icons_get, icons_set)
+
         glass_row = Adw.ActionRow(title="Liquid Glass", subtitle="Clear glass shows more of what's behind it")
         self._note("Liquid Glass", "clear tinted glass opacity")
         gbox = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
