@@ -567,18 +567,19 @@ def _tahoe(L, D):
             rim_in, rim_out = "rgba(255,255,255,0.10)", "rgba(0,0,0,0.55)"
             side_drop = "0 4px 18px rgba(0,0,0,0.30)"
             edge_shade = "rgba(0,0,0,0.30)"
-            pill = "rgba(255,255,255,0.06)"
-            pill_rim = ("inset 0 1px rgba(255,255,255,0.05), inset 0 0 0 1px rgba(255,255,255,0.11), "
-                        "0 0 0 0.5px rgba(0,0,0,0.28)")
-            pill_div, pill_fg = "rgba(255,255,255,0.18)", "rgba(255,255,255,0.80)"
+            pill = "rgba(255,255,255,0.07)"
+            # soft: Apple's capsule reads as a fill, the rim is barely there (top-lit)
+            pill_rim = ("inset 0 1px rgba(255,255,255,0.07), inset 0 0 0 1px rgba(255,255,255,0.05), "
+                        "0 0 0 0.5px rgba(0,0,0,0.14)")
+            pill_div, pill_fg = "rgba(255,255,255,0.12)", "rgba(255,255,255,0.80)"
             pill_hover, pill_press = "rgba(255,255,255,0.05)", "rgba(255,255,255,0.10)"
         else:
             rim_in, rim_out = "rgba(255,255,255,0.80)", "rgba(0,0,0,0.09)"
             side_drop = "0 2px 16px rgba(0,0,0,0.06)"
             edge_shade = "rgba(0,0,0,0.06)"
             pill = "rgba(255,255,255,0.72)"
-            pill_rim = ("inset 0 1px rgba(255,255,255,0.9), inset 0 0 0 1px rgba(255,255,255,0.5), "
-                        "0 0 0 0.5px rgba(0,0,0,0.10), 0 1px 4px rgba(0,0,0,0.05)")
+            pill_rim = ("inset 0 1px rgba(255,255,255,0.9), inset 0 0 0 1px rgba(255,255,255,0.35), "
+                        "0 0 0 0.5px rgba(0,0,0,0.07), 0 1px 3px rgba(0,0,0,0.04)")
             pill_div, pill_fg = "rgba(0,0,0,0.14)", "rgba(0,0,0,0.72)"
             pill_hover, pill_press = "rgba(0,0,0,0.04)", "rgba(0,0,0,0.08)"
         return {
