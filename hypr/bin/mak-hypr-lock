@@ -1,8 +1,0 @@
-#!/bin/bash
-# Lock the session: the shell's lock screen, or hyprlock when the shell can't.
-MAK=${MAK_HYPR_DIR:-$HOME/.local/share/mak-hypr}
-pidof hyprlock >/dev/null && exit 0
-if [ -d "$MAK/shell" ] && timeout 2 qs -p "$MAK/shell" ipc call lock lock >/dev/null 2>&1; then
-    exit 0
-fi
-exec hyprlock --config "$MAK/compositor/hyprlock.conf"
