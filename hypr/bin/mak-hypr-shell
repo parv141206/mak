@@ -1,13 +1,57 @@
 #!/bin/bash
 # start | restart | stop the mak Quickshell shell.
+#
+# Only ever stops the shell this script started for THIS Hyprland instance: the pid is
+# kept in a pidfile and re-checked (exact `qs -p <dir>` command line and the same
+# HYPRLAND_INSTANCE_SIGNATURE) before it is signalled, so a nested/test Hyprland can never
+# take down the shell of the real session (and vice versa). No pattern-based pkill.
 MAK=${MAK_HYPR_DIR:-$HOME/.local/share/mak-hypr}
 SHELL_DIR=$MAK/shell
-log=${XDG_RUNTIME_DIR:-/tmp}/mak-hypr-shell.log
-stop() { pkill -f -- "qs -p $SHELL_DIR\$" 2>/dev/null; pkill -f -- "quickshell -p $SHELL_DIR\$" 2>/dev/null; sleep 0.3; }
+REAL_DIR=$(readlink -f "$SHELL_DIR" 2>/dev/null || echo "$SHELL_DIR")
+RUN=${XDG_RUNTIME_DIR:-/tmp}
+log=$RUN/mak-hypr-shell.log
+pidfile=$RUN/mak-hypr-shell${HYPRLAND_INSTANCE_SIGNATURE:+-$HYPRLAND_INSTANCE_SIGNATURE}.pid
+
+# is pid a `qs -p <our shell dir>` of this user and this Hyprland instance?
+ours() {
+    local p=$1
+    [[ $p =~ ^[0-9]+$ ]] && [ -O "/proc/$p" ] || return 1
+    [ "$(tr '\0' '\n' <"/proc/$p/cmdline" 2>/dev/null)" = "$(printf 'qs\n-p\n%s' "$REAL_DIR")" ] || return 1
+    [ -z "$HYPRLAND_INSTANCE_SIGNATURE" ] && return 0
+    tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null | grep -qxF "HYPRLAND_INSTANCE_SIGNATURE=$HYPRLAND_INSTANCE_SIGNATURE"
+}
+
+stop() {
+    local pids=() p
+    if [ -f "$pidfile" ]; then
+        p=$(cat "$pidfile" 2>/dev/null)
+        ours "$p" && pids+=("$p")
+        rm -f "$pidfile"
+    fi
+    # a shell started before pidfiles existed: same exact checks, no pattern matching
+    if [ ${#pids[@]} -eq 0 ]; then
+        for p in $(pgrep -u "$(id -u)" -x qs); do ours "$p" && pids+=("$p"); done
+    fi
+    [ ${#pids[@]} -eq 0 ] && return 0
+    kill "${pids[@]}" 2>/dev/null
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        local alive=0
+        for p in "${pids[@]}"; do [ -d "/proc/$p" ] && alive=1; done
+        [ $alive -eq 0 ] && return 0
+        sleep 0.1
+    done
+}
+
 start() {
     [ -f "$SHELL_DIR/shell.qml" ] || { echo "mak-hypr-shell: no shell at $SHELL_DIR" >>"$log"; exit 0; }
-    setsid "$SHELL_DIR/run" >>"$log" 2>&1 < /dev/null &
+    # already running for this session: nothing to do
+    [ -f "$pidfile" ] && ours "$(cat "$pidfile" 2>/dev/null)" && return 0
+    # `run` execs qs, and setsid does not fork here (a background job of a non-interactive
+    # shell is not a process-group leader), so $! is the qs pid itself
+    setsid "$SHELL_DIR/run" >>"$log" 2>&1 </dev/null &
+    echo $! >"$pidfile"
 }
+
 case "${1:-start}" in
     start)   start ;;
     restart) stop; start ;;

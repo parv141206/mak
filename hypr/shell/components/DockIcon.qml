@@ -16,6 +16,7 @@ Item {
     readonly property var entry: item?.entry ?? null
     readonly property string appId: item?.appId ?? ""
     readonly property bool running: appId !== ""
+    signal menuRequested()
     width: size
     height: size
 
@@ -103,26 +104,40 @@ Item {
     }
     onRunningChanged: if (running && launching) stopBounce()
     Timer { id: bounceTimeout; interval: 6000; onTriggered: t.stopBounce() }
+    property bool held: false
+    // the Dock menu's Open / New Window go through here so the icon bounces too
+    function launch() {
+        if (!entry) return;
+        Apps.launch(entry);
+        if (!running) {
+            launching = true;
+            bounceAnim.loops = Animation.Infinite;
+            bounceAnim.restart();
+            bounceTimeout.restart();
+        }
+    }
+    Connections {
+        target: Popups
+        function onLaunchFromDock(key) { if (key === t.item?.key) t.launch(); }
+    }
 
     MouseArea {
         id: ma
         anchors.fill: img
         hoverEnabled: true
-        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+        // macOS: right-click, or press and hold, opens the app's Dock menu
+        pressAndHoldInterval: 550
+        onPressAndHold: m => { if (m.button === Qt.LeftButton) { t.held = true; t.menuRequested(); } }
+        onPressed: m => { t.held = false; if (m.button === Qt.RightButton) t.menuRequested(); }
         onClicked: m => {
+            if (m.button === Qt.RightButton || t.held) return;
             if (t.isTrash) {
                 Quickshell.execDetached(["gio", "open", "trash:///"]);
                 return;
             }
             if (m.button === Qt.LeftButton && t.running && Hypr.focusApp(t.appId)) return;
-            if (!t.entry) return;
-            Apps.launch(t.entry);
-            if (!t.running) {
-                t.launching = true;
-                bounceAnim.loops = Animation.Infinite;
-                bounceAnim.restart();
-                bounceTimeout.restart();
-            }
+            t.launch();
         }
     }
 }

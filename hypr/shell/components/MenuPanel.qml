@@ -4,14 +4,19 @@ import QtQuick
 import qs.theme
 
 // macOS menu: glass panel with rows, separators, shortcuts, blue selection.
-// items: [{ text, shortcut?, action?: function, separator?: bool, enabled?: bool }]
+// items: [{ text, shortcut?, action?: function, separator?: bool, enabled?: bool,
+//          checked?: bool (tick in a left gutter), submenu?: bool (chevron; the owner opens it) }]
 // Keyboard: Up/Down to move, Return to activate, Esc closes (handled by the owner).
 Glass {
     id: menu
     property var items: []
     property int current: -1
     property real minWidth: 220
+    property int held: -1                 // row kept highlighted (its submenu is open)
+    readonly property bool hasChecks: items.some(i => i.checked !== undefined)
+    readonly property real gutter: hasChecks ? 14 : 0
     signal activated(int index)
+    function rowY(i) { const r = rep.itemAt(i); return r ? col.y + r.y : 0; }
 
     radius: Theme.menuRadius
     fillColor: Theme.menuFill
@@ -29,7 +34,7 @@ Glass {
     }
     function trigger(i) {
         const it = items[i];
-        if (!it || it.separator || it.enabled === false) return;
+        if (!it || it.separator || it.enabled === false || it.submenu) return;
         activated(i);
         if (it.action) it.action();
     }
@@ -40,6 +45,7 @@ Glass {
         width: parent.width
 
         Repeater {
+            id: rep
             model: menu.items
             delegate: Item {
                 id: row
@@ -47,9 +53,9 @@ Glass {
                 required property int index
                 readonly property bool sep: modelData.separator === true
                 readonly property bool enabledItem: modelData.enabled !== false
-                readonly property bool hot: menu.current === index && !sep && enabledItem
+                readonly property bool hot: (menu.current === index || menu.held === index) && !sep && enabledItem
                 width: col.width
-                implicitWidth: label.implicitWidth + (shortcut.text ? shortcut.implicitWidth + 40 : 0) + 20 + Theme.menuRowInset * 2
+                implicitWidth: label.implicitWidth + menu.gutter + (shortcut.text ? shortcut.implicitWidth + 40 : 0) + (modelData.submenu ? 34 : 0) + 20 + Theme.menuRowInset * 2
                 height: sep ? (Theme.version === "mojave" ? 10 : 11) : Theme.menuRowH
 
                 Rectangle {
@@ -68,10 +74,27 @@ Glass {
                     radius: Theme.menuRowRadius
                     color: Theme.menuSelection
                 }
+                Symbol {
+                    visible: !row.sep && row.modelData.checked === true
+                    x: Theme.menuRowInset + 7
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "check"
+                    size: 12
+                    color: row.hot ? "white" : Theme.label
+                }
+                Symbol {
+                    visible: !row.sep && row.modelData.submenu === true
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.menuRowInset + 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "chevron.right"
+                    size: 11
+                    color: row.hot ? "white" : Theme.label2
+                }
                 Text {
                     id: label
                     visible: !row.sep
-                    x: Theme.menuRowInset + 10
+                    x: Theme.menuRowInset + 10 + menu.gutter
                     anchors.verticalCenter: parent.verticalCenter
                     text: row.modelData.text ?? ""
                     color: row.hot ? "white" : (row.enabledItem ? Theme.label : Theme.label3)

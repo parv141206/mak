@@ -105,7 +105,16 @@ Singleton {
         join.command = cmd;
         join.running = true;
     }
-    Timer { id: joinDone; interval: 900; onTriggered: root.connecting = "" }
+    // dry-run: pretend the join worked so the panel shows the new network as current
+    Timer {
+        id: joinDone
+        interval: 900
+        onTriggered: {
+            const ssid = root.connecting;
+            root.networks = root.networks.map(n => Object.assign({}, n, { active: n.ssid === ssid, known: n.known || n.ssid === ssid }));
+            root.connecting = "";
+        }
+    }
     Process {
         id: join
         stderr: StdioCollector { id: joinErr }

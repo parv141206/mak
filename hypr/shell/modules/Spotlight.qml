@@ -70,36 +70,53 @@ PopupLayer {
         Popups.closeAll();
     }
 
-    // One piece of glass: the search capsule, which grows downward into the results
-    // list (Tahoe). Field 58px, 680px wide, 22px query text.
+    // Tahoe: a glass capsule for the field (58px, 680px wide, 22px query text) and, 8px
+    // under it, a separate glass panel for the results. Opens with a quick scale + fade
+    // from the capsule's top (pop: OutBack 1.1 over 220 ms, out 150 ms).
     readonly property real fieldH: 58
     readonly property real rowH: 44
     readonly property int maxRows: 8
+    readonly property real gap: Theme.version === "mojave" ? 0 : 8
     readonly property real listH: rows.length > 0 ? Math.min(rows.length, maxRows) * rowH + 16 : 0
 
     Item {
         id: box
         width: Math.min(680, sp.width - 80)
-        height: glass.height
+        height: sp.fieldH + sp.gap + sp.listH
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.round(sp.height * 0.24)
         opacity: sp.progress
-        scale: 0.96 + 0.04 * sp.progress
+        scale: 0.94 + 0.06 * sp.pop
         transformOrigin: Item.Top
 
         Glass {
             id: glass
             width: parent.width
-            height: sp.fieldH + (sp.listH > 0 ? sp.listH + 1 : 0)
-            Behavior on height { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-            radius: Theme.version === "mojave" ? 12 : (sp.listH > 0 ? 28 : sp.fieldH / 2)
-            Behavior on radius { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            height: sp.fieldH
+            radius: Theme.version === "mojave" ? 12 : sp.fieldH / 2
             fillColor: Theme.tahoe ? (Theme.dark ? Qt.rgba(0.07, 0.07, 0.08, 0.42) : Qt.rgba(0.99, 0.99, 1, 0.42)) : Theme.glassTint
             borderColor: Theme.glassHair
-            shadowBlur: 40
-            shadowY: 14
-            shadowStrength: 1.4
+            shadowBlur: 36
+            shadowY: 12
+            shadowStrength: 1.2
             MouseArea { anchors.fill: parent; onPressed: m => { m.accepted = true; input.forceActiveFocus(); } }
+        }
+        Glass {
+            id: results
+            y: sp.fieldH + sp.gap
+            width: parent.width
+            height: Math.max(1, sp.listH)
+            visible: opacity > 0.01
+            opacity: sp.listH > 0 ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            radius: Theme.version === "mojave" ? 12 : 24
+            fillColor: glass.fillColor
+            borderColor: Theme.glassHair
+            shadowBlur: 36
+            shadowY: 12
+            shadowStrength: 1.2
+            MouseArea { anchors.fill: parent; onPressed: m => m.accepted = true }
         }
 
         Item {
@@ -146,22 +163,11 @@ PopupLayer {
             }
         }
 
-        // hairline between the field and the results
-        Rectangle {
-            visible: sp.listH > 0
-            y: sp.fieldH
-            x: 18
-            width: parent.width - 36
-            height: 1
-            color: Theme.separator
-            opacity: Theme.dark ? 1 : 0.6
-        }
-
         ListView {
             id: list
-            y: sp.fieldH + 1
+            y: results.y
             width: parent.width
-            height: sp.listH
+            height: results.height
             clip: true
             topMargin: 8
             bottomMargin: 8
@@ -179,8 +185,8 @@ PopupLayer {
                     anchors.fill: parent
                     anchors.leftMargin: 8
                     anchors.rightMargin: 8
-                    radius: Theme.version === "mojave" ? 6 : 12
-                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.88)
+                    radius: Theme.version === "mojave" ? 6 : 14
+                    color: Theme.menuSelection
                     opacity: rowItem.cur ? 1 : 0
                 }
                 Image {

@@ -95,6 +95,11 @@ PanelWindow {
         command: ["gsettings", "monitor", "org.gnome.shell", "favorite-apps"]
         stdout: SplitParser { onRead: _ => favGet.running = true }
     }
+    // dry-run: gsettings is not written, so take the new list straight from the menu
+    Connections {
+        target: System
+        function onFavoritesWritten(ids) { if (System.dryRun) dock.favorites = ids; }
+    }
 
     // items: { kind: "app"|"sep"|"trash", key, entry, appId }
     readonly property var items: {
@@ -131,8 +136,8 @@ PanelWindow {
     // base-layout centre of item i
     function baseCentre(i) {
         let x = padH;
-        for (let k = 0; k < i; k++) x += baseWidth(items[k].kind) + spacing;
-        return x + baseWidth(items[i].kind) / 2;
+        for (let k = 0; k < i; k++) x += baseWidth(items[k]?.kind) + spacing;
+        return x + baseWidth(items[i]?.kind) / 2;
     }
     readonly property real baseTotal: {
         let w = padH * 2;
@@ -237,8 +242,10 @@ PanelWindow {
                     maxSize: dock.icon * dock.maxScale
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    showLabel: dock.hoverAmt > 0.5
+                    showLabel: dock.hoverAmt > 0.5 && Popups.dockMenu === null
                     dotOffset: dock.padV * 0.5
+                    onMenuRequested: Popups.openDockMenu(cell.modelData, cell.mapToItem(null, cell.width / 2, 0).x,
+                                                         dock.bottomGap + dock.dockH + 8, dock.favorites, dock.screen)
                 }
             }
         }

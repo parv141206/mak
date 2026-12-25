@@ -162,15 +162,15 @@ PopupLayer {
             Row {
                 spacing: cc.g
                 PillToggle {
-                    icon: "moon"
+                    id: focusPill
+                    icon: System.dnd ? System.focusInfo.icon : "moon"
                     on: System.dnd
-                    onColor: "#5e5ce6"
+                    onColor: System.focusInfo.color
                     onGlyphColor: "white"
-                    title: "Focus"
-                    subtitle: System.dnd ? "Do Not Disturb" : ""
-                    chevron: false
+                    title: System.dnd ? System.focusMode : "Focus"
+                    subtitle: System.dnd ? "On" : ""
                     onToggled: System.dnd = !System.dnd
-                    onOpenPanel: System.dnd = !System.dnd
+                    onOpenPanel: cc.openDetail("focus", focusPill, focusPill.radius)
                 }
                 CircleButton {
                     icon: "appearance"
@@ -218,6 +218,7 @@ PopupLayer {
                 }
                 SmallCircle {
                     parent: soundMod
+                    z: 5
                     anchors.right: parent.right
                     anchors.rightMargin: 12
                     anchors.bottom: parent.bottom
@@ -283,7 +284,8 @@ PopupLayer {
                 opacity: Math.max(0, Math.min(1, (panel.t - 0.35) / 0.5))
                 sourceComponent: cc.shownDetail === "wifi" ? wifiPanel
                                : cc.shownDetail === "bluetooth" ? btPanel
-                               : cc.shownDetail === "sound" ? soundPanel : null
+                               : cc.shownDetail === "sound" ? soundPanel
+                               : cc.shownDetail === "focus" ? focusPanel : null
             }
         }
         }
@@ -625,6 +627,7 @@ PopupLayer {
         property string text
         property string detail
         property string trailing: ""      // glyph name on the right ("lock", "check")
+        property color activeColor: Theme.accent
         property bool busy: false
         signal clicked()
         width: cc.gridW
@@ -643,7 +646,7 @@ PopupLayer {
             x: 14
             anchors.verticalCenter: parent.verticalCenter
             width: 26; height: 26; radius: 13
-            color: pr.active ? Theme.accent : Theme.glassControl
+            color: pr.active ? pr.activeColor : Theme.glassControl
             Symbol {
                 anchors.centerIn: parent
                 name: pr.icon
@@ -751,9 +754,9 @@ PopupLayer {
                 onToggled: System.toggleWifi()
             }
             PanelSep {}
-            PanelSection { visible: Wifi.active !== null; text: "Known Network" }
+            PanelSection { visible: System.wifiEnabled && Wifi.active !== null; text: "Known Network" }
             PanelRow {
-                visible: Wifi.active !== null
+                visible: System.wifiEnabled && Wifi.active !== null
                 icon: "wifi"
                 level: wp.strength(Wifi.active?.signal ?? 0)
                 active: true
@@ -762,6 +765,7 @@ PopupLayer {
                 onClicked: {}
             }
             Item {
+                visible: System.wifiEnabled
                 width: cc.gridW
                 height: 26
                 PanelSection { text: "Other Networks"; anchors.bottom: parent.bottom }
@@ -778,6 +782,7 @@ PopupLayer {
                 }
             }
             Flickable {
+                visible: System.wifiEnabled
                 width: cc.gridW
                 height: Math.min(contentHeight, 36 * 7)
                 contentHeight: others.implicitHeight
@@ -879,7 +884,7 @@ PopupLayer {
             id: bp
             width: cc.gridW
             bottomPadding: 6
-            readonly property var devices: (System.btAdapter?.devices.values ?? []).filter(d => d.paired || d.connected)
+            readonly property var devices: System.btDevices
             function glyph(d) {
                 const i = d.icon ?? "";
                 if (/audio|headset|headphone/.test(i)) return "headphones";
@@ -900,9 +905,9 @@ PopupLayer {
                 delegate: PanelRow {
                     required property var modelData
                     icon: bp.glyph(modelData)
-                    active: modelData.connected
+                    active: System.btIsConnected(modelData)
                     text: modelData.name || modelData.deviceName || modelData.address
-                    detail: modelData.connected ? ("Connected" + (modelData.batteryAvailable ? " · " + Math.round(modelData.battery * 100) + "%" : "")) : ""
+                    detail: active ? ("Connected" + (modelData.batteryAvailable ? " · " + Math.round(modelData.battery * 100) + "%" : "")) : ""
                     busy: modelData.state === 2 || modelData.state === 3   // connecting / disconnecting
                     onClicked: System.toggleBtDevice(modelData)
                 }
@@ -911,6 +916,34 @@ PopupLayer {
             PanelSep {}
             Item { width: 1; height: 5 }
             PanelLink { text: "Bluetooth Settings…"; onClicked: { Popups.closeAll(); System.openBluetoothSettings(); } }
+        }
+    }
+
+    // ── Focus panel ─────────────────────────────────────────────────
+    Component {
+        id: focusPanel
+        Column {
+            width: cc.gridW
+            bottomPadding: 6
+            PanelHeader { title: "Focus" }
+            PanelSep {}
+            Item { width: 1; height: 4 }
+            Repeater {
+                model: System.focusModes
+                delegate: PanelRow {
+                    required property var modelData
+                    icon: modelData.icon
+                    active: System.focusMode === modelData.name
+                    activeColor: modelData.color
+                    text: modelData.name
+                    detail: active ? "On" : ""
+                    onClicked: System.setFocus(modelData.name)
+                }
+            }
+            Item { width: 1; height: 6 }
+            PanelSep {}
+            Item { width: 1; height: 5 }
+            PanelLink { text: "Focus Settings…"; onClicked: { Popups.closeAll(); System.openFocusSettings(); } }
         }
     }
 
@@ -945,9 +978,9 @@ PopupLayer {
                 delegate: PanelRow {
                     required property var modelData
                     readonly property string name: modelData.description || modelData.nickname || modelData.name
-                    icon: /head|buds|airdopes/i.test(name) ? "headphones" : (/hdmi|displayport/i.test(name) ? "display" : "speaker")
+                    icon: /head|buds|pods|airdopes/i.test(name) ? "headphones" : (/hdmi|displayport/i.test(name) ? "display" : "speaker")
                     level: 3
-                    active: System.sink === modelData
+                    active: System.activeSink !== null && System.activeSink.name === modelData.name
                     text: name
                     trailing: active ? "check" : ""
                     onClicked: System.setSink(modelData)

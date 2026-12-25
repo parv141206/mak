@@ -22,6 +22,7 @@ ShellRoot {
                 Bar { modelData: perScreen.modelData }
                 Dock { modelData: perScreen.modelData }
                 AppleMenu { modelData: perScreen.modelData }
+                DockMenu { modelData: perScreen.modelData }
                 ControlCenter { modelData: perScreen.modelData }
                 Spotlight { modelData: perScreen.modelData }
                 Notifications { modelData: perScreen.modelData }

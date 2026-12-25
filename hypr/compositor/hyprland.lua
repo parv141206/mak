@@ -180,31 +180,41 @@ hl.config({
 })
 
 ------------------------------------------------------------------------------
--- Animations: Apple-like ease-out curves; windows "pop", desktops slide,
--- layers fade. Durations are in 100 ms units.
+-- Animations, timed against macOS (speed is in 100 ms units):
+--   window open    260 ms  popin 90% on macSpring: fast start, ~3% overshoot, like
+--                          AppKit's window-open spring (response ~0.3 s, damping ~0.85)
+--   window close   150 ms  popin 94% on macClose (ease-in): macOS closes faster than it opens
+--   window move    300 ms  macOut (easeOutQuint)
+--   desktop switch 380 ms  slide on macSpace: Spaces' critically-damped swipe
+--   fades          200 ms in (macOut) / 140 ms out (macClose)
+--   layers         200 ms in / 140 ms out, fade. The shell's own popovers (Control
+--                  Center, Spotlight, menus, notifications ...) are excluded below with
+--                  no_anim and animate in QML: spring scale from the anchor, 280 ms
+--                  OutBack(1.1) in, 150 ms InCubic out.
 ------------------------------------------------------------------------------
-hl.curve("macOut",    { type = "bezier", points = { {0.22, 1.0},  {0.36, 1.0} } })   -- easeOutQuint-ish
+hl.curve("macOut",    { type = "bezier", points = { {0.22, 1.0},  {0.36, 1.0} } })   -- easeOutQuint
+hl.curve("macSpring", { type = "bezier", points = { {0.18, 1.0},  {0.32, 1.035} } }) -- spring, ~3% overshoot
 hl.curve("macSpace",  { type = "bezier", points = { {0.32, 0.72}, {0.0, 1.0} } })    -- Spaces / Mission Control
 hl.curve("macIn",     { type = "bezier", points = { {0.4, 0.0},   {0.2, 1.0} } })
-hl.curve("macClose",  { type = "bezier", points = { {0.4, 0.0},   {1.0, 1.0} } })
+hl.curve("macClose",  { type = "bezier", points = { {0.32, 0.0},  {0.67, 0.0} } })   -- easeInCubic
 hl.curve("linear",    { type = "bezier", points = { {0.0, 0.0},   {1.0, 1.0} } })
 
-hl.animation({ leaf = "global",        enabled = true, speed = 4,   bezier = "macOut" })
-hl.animation({ leaf = "windowsIn",     enabled = true, speed = 3.2, bezier = "macOut",   style = "popin 88%" })
-hl.animation({ leaf = "windowsOut",    enabled = true, speed = 2.0, bezier = "macClose", style = "popin 92%" })
+hl.animation({ leaf = "global",        enabled = true, speed = 3,   bezier = "macOut" })
+hl.animation({ leaf = "windowsIn",     enabled = true, speed = 2.6, bezier = "macSpring", style = "popin 90%" })
+hl.animation({ leaf = "windowsOut",    enabled = true, speed = 1.5, bezier = "macClose",  style = "popin 94%" })
 hl.animation({ leaf = "windowsMove",   enabled = true, speed = 3.0, bezier = "macOut" })
-hl.animation({ leaf = "fadeIn",        enabled = true, speed = 2.2, bezier = "macOut" })
-hl.animation({ leaf = "fadeOut",       enabled = true, speed = 1.6, bezier = "macClose" })
-hl.animation({ leaf = "fadeSwitch",    enabled = true, speed = 2.5, bezier = "macOut" })
-hl.animation({ leaf = "fadeShadow",    enabled = true, speed = 2.5, bezier = "macOut" })
-hl.animation({ leaf = "fadeDim",       enabled = true, speed = 2.5, bezier = "macOut" })
+hl.animation({ leaf = "fadeIn",        enabled = true, speed = 2.0, bezier = "macOut" })
+hl.animation({ leaf = "fadeOut",       enabled = true, speed = 1.4, bezier = "macClose" })
+hl.animation({ leaf = "fadeSwitch",    enabled = true, speed = 2.0, bezier = "macOut" })
+hl.animation({ leaf = "fadeShadow",    enabled = true, speed = 2.0, bezier = "macOut" })
+hl.animation({ leaf = "fadeDim",       enabled = true, speed = 2.0, bezier = "macOut" })
 hl.animation({ leaf = "fadeDpms",      enabled = true, speed = 4,   bezier = "macOut" })
-hl.animation({ leaf = "layersIn",      enabled = true, speed = 2.2, bezier = "macOut",   style = "fade" })
-hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.6, bezier = "macClose", style = "fade" })
-hl.animation({ leaf = "fadeLayersIn",  enabled = true, speed = 2.2, bezier = "macOut" })
-hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.6, bezier = "macClose" })
-hl.animation({ leaf = "workspaces",    enabled = true, speed = 4.2, bezier = "macSpace", style = "slide" })
-hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 3.2, bezier = "macSpace", style = "slidevert" })
+hl.animation({ leaf = "layersIn",      enabled = true, speed = 2.0, bezier = "macOut",   style = "fade" })
+hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.4, bezier = "macClose", style = "fade" })
+hl.animation({ leaf = "fadeLayersIn",  enabled = true, speed = 2.0, bezier = "macOut" })
+hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.4, bezier = "macClose" })
+hl.animation({ leaf = "workspaces",    enabled = true, speed = 3.8, bezier = "macSpace", style = "slide" })
+hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 3.0, bezier = "macSpace", style = "slidevert" })
 hl.animation({ leaf = "border",        enabled = false })
 hl.animation({ leaf = "borderangle",   enabled = false })
 hl.animation({ leaf = "zoomFactor",    enabled = true, speed = 3,   bezier = "macOut" })
@@ -280,15 +290,14 @@ pcall(function()
     hg.preset("mak-dock", {
         inherits            = "pomme",
         blur_strength       = 0.9,
-        refraction_strength = 1.5,
-        edge_thickness_px   = 16,
-        edge_height         = 26,
-        fresnel_reflection  = 0.2,
-        chromatic_aberration = 0.2,
+        refraction_strength = 0.8,
+        refraction_spread   = 0.25,
+        edge_thickness_px   = 10,
+        chromatic_aberration = 0.1,
         specular_strength   = 1.0,
         bevel_strength      = 0.0,   -- the shell draws an all-round light edge instead
-        fresnel_strength    = 0.5,
-        dark  = { brightness = 1.05, contrast = 0.9, saturation = 1.25, vibrancy = 0.15, tint_color = 0xffffff1a },
+        fresnel_strength    = 1.6,
+        dark  = { brightness = 0.96, contrast = 0.9, saturation = 1.2, vibrancy = 0.15, tint_color = 0x2a2a3038 },
         light = { brightness = 1.06, contrast = 0.9, saturation = 1.2, vibrancy = 0.1, tint_color = 0xffffff30 },
     })
     -- Menus, Spotlight, notifications, the switcher: the same glass, frosted more so text

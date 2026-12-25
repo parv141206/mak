@@ -49,6 +49,22 @@ compositor traces each shape) plus a light hairline/specular rim drawn by
 `Glass` falls back to a frosted tint for Hyprland's blur with its own lensing band; the precompiled `glass.frag.qsb` is committed
 (rebuild: `/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o shaders/glass.frag.qsb shaders/glass.frag`).
 
+## Dock menu
+
+Right-click (or press and hold) a Dock icon: the app's windows (tick = focused), Open /
+New Window, Options › Keep in Dock (running) or Remove from Dock (not running), Show All
+Windows (the overview filtered to that app), Quit (closes the app's windows). It is a
+`mak-menu` overlay (`modules/DockMenu.qml`), so it gets the menu glass. Favourites are
+GNOME's `org.gnome.shell favorite-apps`, shared with the GNOME session's dash.
+
+## Animation timings
+
+Shell popovers: 280 ms OutBack(1.1) scale from the anchor + 196 ms OutCubic fade in,
+150 ms InCubic/InQuad out (`components/PopupLayer.qml`); Spotlight 220 ms in; Dock menus
+140 ms; notifications slide in on a 460 ms OutBack(0.6) spring and leave in 240 ms.
+Compositor (windows, desktops, fades): see the table at the top of the animations block in
+`compositor/hyprland.lua`.
+
 ## Lock screen safety
 
 The session unlocks only when PAM (service `login`) reports success. If the shell dies
@@ -59,8 +75,12 @@ TTY (Ctrl+Alt+F3), log in, and either restart the shell and lock/unlock again
 
 ## Testing switches
 
-- `MAK_SHELL_DRYRUN=1` — power/session actions, Wi-Fi/Bluetooth toggles, brightness,
-  Keep Awake and the dark-mode gsettings write are logged instead of performed.
+- `MAK_SHELL_DRYRUN=1` — power/session actions, Wi-Fi/Bluetooth toggles, joins and
+  device connects, the default sound output, volume, brightness, Keep Awake, Dock
+  favourites (Keep in Dock / Remove) and the dark-mode gsettings write are logged instead
+  of performed. The UI still flips (simulated local state), and when the machine has no
+  Bluetooth devices or sound outputs a few fake ones are listed, so every panel can be
+  judged without touching NetworkManager, BlueZ or PipeWire.
 - `MAK_LOCK_STUB=1` — the lock screen uses a stub instead of PAM: `test` unlocks,
   anything else fails (to test the UI without real passwords).
 - `MAK_THEME_VERSION`, `MAK_THEME_DARK`, `MAK_WALLPAPER` — override what is read from GNOME.

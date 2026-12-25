@@ -41,8 +41,8 @@ PanelWindow {
         layer.enabled: !bar.darkText
         layer.effect: MultiEffect {
             shadowEnabled: true
-            shadowColor: Qt.rgba(0, 0, 0, 0.45)
-            shadowBlur: 0.18
+            shadowColor: Qt.rgba(0, 0, 0, Wallpaper.topLuminance > 0.55 ? 0.6 : 0.45)
+            shadowBlur: 0.3
             shadowVerticalOffset: 1
             shadowHorizontalOffset: 0
         }

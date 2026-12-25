@@ -16,12 +16,24 @@ Singleton {
     property string dialog: ""            // "" | "about" | "restart" | "shutdown" | "logout"
     property bool locked: false
     property bool dockAutohide: Quickshell.env("MAK_DOCK_AUTOHIDE") === "1"
+    // the Dock's right-click menu: { item, cx (x of the icon centre on its screen), bottom
+    // (gap from the screen bottom to the menu), favorites (desktop ids) } or null
+    property var dockMenu: null
+    // App Exposé ("Show All Windows" in the Dock menu); the overview listens
+    signal exposeApp(string appId)
+    signal launchFromDock(string key)
 
     function closeAll() {
         ccOpen = false;
         spotlightOpen = false;
         menuOpen = "";
         dialog = "";
+        dockMenu = null;
+    }
+    function openDockMenu(item, cx, bottom, favorites, screen) {
+        closeAll();
+        menuScreen = screen ?? focusedScreen();
+        dockMenu = { item: item, cx: cx, bottom: bottom, favorites: favorites };
     }
     function openDialog(name, screen) {
         closeAll();

@@ -46,11 +46,16 @@ PanelWindow {
     // part of the desktop picture, so windows cover it.
     readonly property bool darkText: !Theme.dark && Wallpaper.lightBehindBar
     Rectangle {
+        id: scrim
         visible: Theme.version !== "mojave"
         width: parent.width
         height: Theme.barHeight * (w.darkText ? 1.6 : 2.5)
+        // white glyphs over a bright sky need more: the scrim deepens with the luminance
+        // under the bar (0.22 on dark pictures up to ~0.36 on near-white ones)
+        readonly property real dim: 0.22 + 0.4 * Math.max(0, Wallpaper.topLuminance - 0.45)
         gradient: Gradient {
-            GradientStop { position: 0; color: w.darkText ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, 0.22) }
+            GradientStop { position: 0; color: w.darkText ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0, 0, 0, scrim.dim) }
+            GradientStop { position: 0.45; color: w.darkText ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, scrim.dim * 0.45) }
             GradientStop { position: 1; color: "transparent" }
         }
     }

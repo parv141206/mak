@@ -39,7 +39,7 @@ Singleton {
     property real topLuminance: 0.3
     ColorQuantizer {
         id: cq
-        source: root.source
+        source: root.source.startsWith("/") ? "file://" + root.source : root.source
         depth: 0
         rescaleSize: 48
         onColorsChanged: {

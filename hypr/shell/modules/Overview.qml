@@ -51,8 +51,16 @@ PanelWindow {
         function close(): void { ov.hide(); }
     }
 
-    function show() {
+    // App Exposé: only this app's windows (from the Dock menu's "Show All Windows")
+    property string appFilter: ""
+    Connections {
+        target: Popups
+        function onExposeApp(appId) { ov.show(appId); }
+    }
+
+    function show(appId) {
         if (open || loading) return;
+        appFilter = appId ?? "";
         Popups.closeAll();
         loading = true;
         clients.running = true;
@@ -82,7 +90,8 @@ PanelWindow {
                 const ws = mon?.activeWorkspace?.id;
                 const tops = Hyprland.toplevels.values;
                 const norm = a => String(a ?? "").replace(/^0x/, "");
-                ov.wins = list.filter(c => c.mapped && !c.hidden && c.workspace?.id === ws)
+                ov.wins = list.filter(c => c.mapped && !c.hidden && c.workspace?.id === ws
+                                           && (ov.appFilter === "" || c.class === ov.appFilter))
                     .map(c => ({
                         address: c.address, appId: c.class, title: c.title,
                         x: c.at[0] - (mon?.x ?? 0), y: c.at[1] - (mon?.y ?? 0), w: c.size[0], h: c.size[1],

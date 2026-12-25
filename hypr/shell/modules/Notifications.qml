@@ -50,14 +50,15 @@ PanelWindow {
 
         add: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "x"; from: Theme.notifWidth + 30; to: 0; duration: 420; easing.type: Easing.OutCubic }
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 250 }
+                // macOS banners arrive on a soft spring (a hair of overshoot) and leave faster
+                NumberAnimation { property: "x"; from: Theme.notifWidth + 30; to: 0; duration: 460; easing.type: Easing.OutBack; easing.overshoot: 0.6 }
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
             }
         }
         remove: Transition {
             ParallelAnimation {
-                NumberAnimation { property: "x"; to: Theme.notifWidth + 30; duration: 260; easing.type: Easing.InCubic }
-                NumberAnimation { property: "opacity"; to: 0; duration: 260 }
+                NumberAnimation { property: "x"; to: Theme.notifWidth + 30; duration: 240; easing.type: Easing.InCubic }
+                NumberAnimation { property: "opacity"; to: 0; duration: 240; easing.type: Easing.InQuad }
             }
         }
         displaced: Transition {
@@ -79,7 +80,7 @@ PanelWindow {
                 : entry?.icon ? Apps.iconPath(entry.icon)
                 : imageAsIcon ? n.image : Apps.iconPath("dialog-information"))
             width: list.width
-            height: Math.max(70, content.implicitHeight + 24) + (actionsRow.visible ? actionsRow.height + 8 : 0)
+            height: Math.max(68, content.implicitHeight + 26) + (actionsRow.visible ? actionsRow.height + 8 : 0)
 
             // auto-dismiss: 5 s (critical/resident stay), paused while hovered
             Timer {
@@ -93,7 +94,8 @@ PanelWindow {
             Glass {
                 id: card
                 anchors.fill: parent
-                radius: Theme.notifRadius
+                // Tahoe's banners are much rounder than Sequoia's 16
+                radius: Theme.tahoe ? 24 : Theme.notifRadius
                 fillColor: Theme.tahoe ? (Theme.dark ? Qt.rgba(0.07, 0.07, 0.08, 0.44) : Qt.rgba(0.99, 0.99, 1, 0.48)) : (Theme.dark ? Qt.rgba(0.14, 0.14, 0.15, 0.62) : Qt.rgba(0.97, 0.97, 0.98, 0.66))
                 shadowBlur: 22
                 shadowY: 6
@@ -106,9 +108,9 @@ PanelWindow {
             // app icon
             Image {
                 id: appIcon
-                x: 12
-                y: 14
-                width: 32; height: 32
+                x: 14
+                y: Math.round(Math.min(16, (banner.height - height) / 2))
+                width: 36; height: 36
                 sourceSize: Qt.size(64, 64)
                 source: banner.iconSource
             }
@@ -119,8 +121,8 @@ PanelWindow {
                 anchors.leftMargin: 10
                 anchors.right: image.visible ? image.left : parent.right
                 anchors.rightMargin: 12
-                y: 12
-                spacing: 1
+                y: 13
+                spacing: 2
                 Item {
                     width: parent.width
                     height: title.implicitHeight
@@ -212,7 +214,7 @@ PanelWindow {
 
             // close button (hover), top-left like macOS
             Rectangle {
-                x: -6; y: -6
+                x: -2; y: -2
                 width: 20; height: 20; radius: 10
                 opacity: banner.hovered ? 1 : 0
                 visible: opacity > 0
