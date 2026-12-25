@@ -89,8 +89,10 @@ TTY (Ctrl+Alt+F3), log in, and either restart the shell and lock/unlock again
   anything else fails (to test the UI without real passwords).
 - `MAK_THEME_VERSION`, `MAK_THEME_DARK`, `MAK_WALLPAPER` — override what is read from GNOME.
   `MAK_THEME_DARK=1|0` also sets the compositor's glass theme (`hyprland.lua`).
-- The Hyprland session always uses the Tahoe design (it is the liquid-glass one);
-  `MAK_HYPR_FOLLOW_DESIGN=1` makes it follow the GNOME rice's design version instead.
+- The shell follows the rice's design version (`org.gnome.shell.extensions.mak
+  design-version`) live, and it can be picked in the Control Center (Design row). The
+  design sets the palette here and the GTK/libadwaita/Chromium theme through the design
+  engine; the shell's geometry and glass are Tahoe's for all three designs.
 
 ## Files
 

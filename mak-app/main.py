@@ -831,8 +831,10 @@ class MakAppWindow(Adw.ApplicationWindow):
         self._button_row(backup, "Import Settings", None, "Import…", self._on_import_settings)
 
         maint = self._group(page, "Maintenance")
-        self._button_row(maint, "Reload Shell Extension", "Restart Mak's GNOME Shell modules", "Reload",
-                         self._reload_extension)
+        # The extension only exists inside GNOME Shell (not under Hyprland or other sessions).
+        if "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":"):
+            self._button_row(maint, "Reload Shell Extension", "Restart Mak's GNOME Shell modules", "Reload",
+                             self._reload_extension)
         self._button_row(maint, "Reset All Settings", "Restore Mak's default macOS look and behavior",
                          "Reset…", self._confirm_reset, "destructive-action")
 

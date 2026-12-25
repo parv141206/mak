@@ -199,7 +199,7 @@ PopupLayer {
             }
             Item { width: 1; height: 10 }
             Repeater {
-                model: [["Chip", layer.about.cpu], ["Memory", layer.about.mem], ["Kernel", layer.about.kernel], ["Desktop", "Hyprland · mak " + Theme.version]]
+                model: [["Chip", layer.about.cpu], ["Memory", layer.about.mem], ["Kernel", layer.about.kernel], ["Desktop", "Hyprland · mak " + Theme.design]]
                 delegate: Row {
                     required property var modelData
                     spacing: 8

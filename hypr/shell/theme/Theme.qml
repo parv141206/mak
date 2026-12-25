@@ -24,18 +24,23 @@ Singleton {
     property string overrideVersion: Quickshell.env("MAK_THEME_VERSION") || ""
     property string overrideDark: Quickshell.env("MAK_THEME_DARK") || ""
 
-    // The Hyprland session is the liquid-glass (Tahoe) desktop: hyprglass only reads as
-    // Tahoe glass. MAK_HYPR_FOLLOW_DESIGN=1 makes it follow the GNOME rice's design version.
-    readonly property bool followDesign: Quickshell.env("MAK_HYPR_FOLLOW_DESIGN") === "1"
-    readonly property string version: {
-        const v = overrideVersion || (followDesign ? gsVersion : "tahoe");
-        return (v === "tahoe" || v === "goldengate" || v === "mojave") ? v : "tahoe";
+    // design: the rice's design version (tahoe | goldengate | mojave), followed live. It
+    // picks the palette (accent, labels, tints) here and the GTK/libadwaita/Chromium theme
+    // through the design engine. The Hyprland shell keeps one geometry and material for
+    // all three, the liquid-glass Tahoe one (floating dock, module Control Center, capsule
+    // Spotlight, clear bar), so `version`, which every geometry check reads, stays "tahoe".
+    readonly property var designs: ["tahoe", "goldengate", "mojave"]
+    readonly property string design: {
+        const v = overrideVersion || gsVersion;
+        return designs.includes(v) ? v : "tahoe";
     }
+    readonly property string version: "tahoe"
     readonly property bool dark: overrideDark !== "" ? (overrideDark === "1" || overrideDark === "dark") : gsScheme === "prefer-dark"
 
     property var all: ({})
-    readonly property var t: all[version] ?? all["tahoe"] ?? null
-    readonly property var m: t ? (dark ? t.dark : t.light) : null
+    readonly property var t: all[version] ?? all["tahoe"] ?? null           // geometry
+    readonly property var td: all[design] ?? t                              // palette
+    readonly property var m: td ? (dark ? td.dark : td.light) : null
     readonly property bool ready: t !== null
 
     // ── colours ───────────────────────────────────────────────────
@@ -117,7 +122,7 @@ Singleton {
     property string iconTheme: ""         // GNOME icon theme (app icons are resolved by Apps)
     property real dockIcon: 48            // the GNOME rice dock icon size (icon-size)
     readonly property real windowRadius: t?.window?.radius ?? 16
-    readonly property color menuSelection: version === "goldengate" || (version === "tahoe" && gsAccent === "blue") ? "#0069f9" : accent
+    readonly property color menuSelection: design === "goldengate" || (design === "tahoe" && gsAccent === "blue") ? "#0069f9" : accent
 
     // ── type ──────────────────────────────────────────────────────
     readonly property string fontText: "SF Pro Text"
@@ -129,6 +134,17 @@ Singleton {
     readonly property int durFast: 140
     readonly property int durMed: 240
     readonly property int durSlow: 380
+
+    // ── choosing a design (Control Center) ───────────────────────
+    // Writes the rice's design-version; the design engine then re-themes the apps and the
+    // shell follows through the gsettings monitor below. Dry-run: simulated locally.
+    readonly property bool dryRun: Quickshell.env("MAK_SHELL_DRYRUN") === "1"
+    function setDesign(v) {
+        if (!designs.includes(v)) return;
+        if (dryRun) { console.info("mak dry-run: design-version", v); overrideVersion = v; return; }
+        overrideVersion = "";   // a pick from the Control Center wins over an IPC/env override
+        Quickshell.execDetached(["gsettings", "--schemadir", schemaDir, "set", "org.gnome.shell.extensions.mak", "design-version", v]);
+    }
 
     // ── loading ───────────────────────────────────────────────────
     FileView {
@@ -191,6 +207,6 @@ Singleton {
             root.overrideVersion = version;
             root.overrideDark = appearance;
         }
-        function get(): string { return root.version + " " + (root.dark ? "dark" : "light"); }
+        function get(): string { return root.design + " " + (root.dark ? "dark" : "light"); }
     }
 }

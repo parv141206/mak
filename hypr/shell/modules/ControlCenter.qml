@@ -228,6 +228,9 @@ PopupLayer {
                 }
             }
 
+            // ── Design: the rice's three designs (palette + app themes) ─
+            DesignModule {}
+
             // ── row: quick actions ───────────────────────────────────────
             Row {
                 spacing: cc.g
@@ -474,6 +477,69 @@ PopupLayer {
             height: 22
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 12
+        }
+    }
+
+    // Design picker: one swatch per design, the current one ringed and ticked. Picking one
+    // writes design-version (Theme.setDesign); apps re-theme through the design engine.
+    component DesignModule: Module {
+        id: dm
+        width: cc.gridW
+        height: cc.u + 10
+        readonly property var names: ({ tahoe: "Tahoe", goldengate: "Golden Gate", mojave: "Mojave" })
+        readonly property var swatch: ({ tahoe: ["#2f6df6", "#8f5be8"], goldengate: ["#f0a04b", "#c8435a"], mojave: ["#2a2b4f", "#c7865a"] })
+        Text {
+            x: 16
+            y: 12
+            text: "Design"
+            color: Theme.label
+            font.family: Theme.fontText
+            font.pixelSize: 14
+            font.weight: Font.DemiBold
+            font.letterSpacing: -0.15
+        }
+        Row {
+            x: 14
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 11
+            spacing: 8
+            Repeater {
+                model: Theme.designs
+                delegate: Item {
+                    id: sw
+                    required property string modelData
+                    readonly property bool cur: Theme.design === modelData
+                    width: (cc.gridW - 28 - 16) / 3
+                    height: 30
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 9
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: dm.swatch[sw.modelData][0] }
+                            GradientStop { position: 1; color: dm.swatch[sw.modelData][1] }
+                        }
+                        border.width: sw.cur ? 2 : 0
+                        border.color: "white"
+                        opacity: swMa.containsMouse || sw.cur ? 1 : 0.82
+                    }
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Symbol { visible: sw.cur; name: "check"; size: 10; color: "white"; anchors.verticalCenter: parent.verticalCenter }
+                        Text {
+                            text: dm.names[sw.modelData]
+                            color: "white"
+                            font.family: Theme.fontText
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            style: Text.Raised
+                            styleColor: Qt.rgba(0, 0, 0, 0.25)
+                        }
+                    }
+                    MouseArea { id: swMa; anchors.fill: parent; hoverEnabled: true; onClicked: Theme.setDesign(sw.modelData) }
+                }
+            }
         }
     }
 
