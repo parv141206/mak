@@ -100,10 +100,12 @@ class StatsIndicator extends PanelMenu.Button {
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         const open = new PopupMenu.PopupMenuItem('Open System Monitor…');
         open.connect('activate', () => {
-            try {
-                Gio.Subprocess.new(['gnome-system-monitor'], Gio.SubprocessFlags.NONE);
-            } catch {
-                try { Gio.Subprocess.new(['resources'], Gio.SubprocessFlags.NONE); } catch {}
+            // Mission Center first (the rice's system monitor), then the GNOME ones
+            for (const id of ['io.missioncenter.MissionCenter.desktop', 'org.gnome.SystemMonitor.desktop',
+                'gnome-system-monitor.desktop', 'net.nokyan.Resources.desktop']) {
+                const app = Gio.DesktopAppInfo.new(id);
+                if (!app) continue;
+                try { app.launch([], null); return; } catch {}
             }
         });
         this.menu.addMenuItem(open);

@@ -1,9 +1,9 @@
 import GLib from 'gi://GLib';
 
 export const COMMAND_PRESETS = {
-    terminal: ['ptyxis', 'gnome-terminal', 'kgx', 'konsole', 'kitty', 'alacritty', 'tilix', 'terminator', 'xterm'],
+    terminal: ['kitty', 'ptyxis', 'gnome-terminal', 'kgx', 'konsole', 'alacritty', 'tilix', 'terminator', 'xterm'],
     softwareCenter: ['gnome-software', 'plasma-discover', 'pamac-manager', 'snap-store'],
-    systemMonitor: ['gnome-system-monitor', 'resources', 'ksysguard', 'xfce4-taskmanager'],
+    systemMonitor: ['io.missioncenter.MissionCenter', 'missioncenter', 'gnome-system-monitor', 'resources', 'ksysguard', 'xfce4-taskmanager'],
 };
 
 let verbose = false;

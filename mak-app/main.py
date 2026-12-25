@@ -1685,7 +1685,8 @@ class MakAppWindow(Adw.ApplicationWindow):
 
     def _install_rounded_blur(self):
         cmd = "yay -S --noconfirm gnome-rounded-blur || paru -S --noconfirm gnome-rounded-blur"
-        for argv in (["kgx", "-e", f"bash -c '{cmd}; echo Done. Press Enter to close; read'"],
+        for argv in (["kitty", "--hold", "bash", "-c", cmd],
+                     ["kgx", "-e", f"bash -c '{cmd}; echo Done. Press Enter to close; read'"],
                      ["gnome-terminal", "--", "bash", "-c", f"{cmd}; echo Done. Press Enter to close; read"]):
             try:
                 subprocess.Popen(argv)
