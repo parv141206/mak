@@ -487,6 +487,8 @@ banner > revealer > widget {{ background-color: var(--mak-fill3); }}
 toast {{ border-radius: 999px; }}
 .osd.toolbar, .osd > .toolbar {{ border-radius: 999px; }}
 """)
+    if version == "tahoe":
+        out.append(_tahoe(L, D))
     if (prefs or {}).get("window_glass"):
         out.append(_window_glass(version, L, D))
     # Chrome (GTK 4 since ~M140) draws its WaylandWindowDecorations frame with this stylesheet.
@@ -529,3 +531,190 @@ window.background.csd .sidebar-pane toolbarview, window.background.csd .sidebar-
 """
     return ("/* ── window glass: translucent sidebars ─────────────────────────────── */"
             + block(L, "light") + "@media (prefers-color-scheme: dark) {" + block(D, "dark") + "}\n")
+
+
+def _tahoe(L, D):
+    """macOS 26 only: concentric corners, the two-line glass rim, and in-app glass.
+
+    - Radii are concentric: an inset panel's radius is its parent's minus the inset
+      (window 26 → floating sidebar 18 at 8px; menu 13 → row 8 at 5px).
+    - The rim is two hairlines: a dark one outside (separates the panel from what is under
+      it) and a light one just inside (the glass edge). The window's own pair is drawn by
+      mak's compositor rim (window-corners/manager/rim.js); GTK draws it for the floating
+      sidebar, popovers and the toolbar capsules.
+    - GTK 4.24 `backdrop-filter` blurs the window's own content behind a widget. Used on
+      small areas only: the toolbar capsules, header bars that sit over content, and the
+      40px undershoot bands of scrolled windows (Apple's scroll-edge effect). GTK fixes
+      the undershoot band at 40px (UNDERSHOOT_SIZE); an inset shadow gives it a soft
+      top edge and the gradient fades it out, so the blur's end is not a hard line.
+    """
+    m = L
+    wr, inset = m.window_radius, m.sidebar_inset
+    sr = max(wr - inset, 0) if m.sidebar_floating else 0
+    h, fh = m.btn_h["regular"], m.field_h["regular"]
+    tbh = m.tb_btn_h                       # 36 (Large toolbar) or 30 (Compact)
+    pad = round(tbh * 0.36)                # ~13px text padding at 36
+    gap = 12 if tbh >= 34 else 10          # between pills
+    gpad = round(tbh * 0.08)               # a group's inner end padding
+    cell_w = round(tbh * 1.12)             # a group cell (~40px at 36)
+
+    def mode_vars(m):
+        # Toolbar capsules measured on Tahoe dark Finder at 2x: fill ~white 4-6% over the
+        # bar, a ~1pt light rim (~12%, a little stronger on top), no drop shadow; the
+        # divider in a group is ~10% white and ~55% of the capsule height.
+        dark = m.mode == "dark"
+        if dark:
+            rim_in, rim_out = "rgba(255,255,255,0.10)", "rgba(0,0,0,0.55)"
+            side_drop = "0 4px 18px rgba(0,0,0,0.30)"
+            edge_shade = "rgba(0,0,0,0.30)"
+            pill = "rgba(255,255,255,0.06)"
+            pill_rim = ("inset 0 1px rgba(255,255,255,0.05), inset 0 0 0 1px rgba(255,255,255,0.11), "
+                        "0 0 0 0.5px rgba(0,0,0,0.28)")
+            pill_div, pill_fg = "rgba(255,255,255,0.18)", "rgba(255,255,255,0.80)"
+            pill_hover, pill_press = "rgba(255,255,255,0.05)", "rgba(255,255,255,0.10)"
+        else:
+            rim_in, rim_out = "rgba(255,255,255,0.80)", "rgba(0,0,0,0.09)"
+            side_drop = "0 2px 16px rgba(0,0,0,0.06)"
+            edge_shade = "rgba(0,0,0,0.06)"
+            pill = "rgba(255,255,255,0.72)"
+            pill_rim = ("inset 0 1px rgba(255,255,255,0.9), inset 0 0 0 1px rgba(255,255,255,0.5), "
+                        "0 0 0 0.5px rgba(0,0,0,0.10), 0 1px 4px rgba(0,0,0,0.05)")
+            pill_div, pill_fg = "rgba(0,0,0,0.14)", "rgba(0,0,0,0.72)"
+            pill_hover, pill_press = "rgba(0,0,0,0.04)", "rgba(0,0,0,0.08)"
+        return {
+            "--mak-rim-in": rim_in, "--mak-rim-out": rim_out,
+            "--mak-pill": pill, "--mak-pill-rim": pill_rim, "--mak-pill-div": pill_div,
+            "--mak-pill-fg": pill_fg, "--mak-pill-hover": pill_hover, "--mak-pill-press": pill_press,
+            # over content (overlaid header bars) the capsule is more opaque and blurs
+            "--mak-glass": C.css(m.tb_bg, 0.55 if dark else 0.70),
+            "--mak-sidebar-rim": f"inset 0 0 0 1px {rim_in}, 0 0 0 0.5px {rim_out}, {side_drop}",
+            "--mak-edge-shade": edge_shade,
+        }
+
+    def edge(color, to):
+        # fade from the surface colour (mostly opaque) to clear across the 40px band
+        return (f"linear-gradient(to {to}, color-mix(in srgb, {color} 78%, transparent), "
+                f"color-mix(in srgb, {color} 40%, transparent) 45%, color-mix(in srgb, {color} 0%, transparent))")
+
+    sidebar_sel = (".sidebar-pane, .sidebar-pane:dir(ltr), .sidebar-pane:dir(rtl), .sidebar-pane.end:dir(ltr)")
+    cells = ("headerbar .linked:not(.vertical) > button:not(.mak-x):not(.mak-y),\n"
+             "headerbar .linked:not(.vertical) > menubutton > button:not(.mak-x):not(.mak-y),\n"
+             "headerbar .linked:not(.vertical) > dropdown > button:not(.mak-x):not(.mak-y),\n"
+             "headerbar splitbutton > button:not(.mak-x):not(.mak-y),\n"
+             "headerbar splitbutton > menubutton > button:not(.mak-x):not(.mak-y)")
+    return f"""
+/* ── Tahoe: concentric corners, two-line rims, in-app glass ─────────────── */
+{_block(":root", mode_vars(L))}@media (prefers-color-scheme: dark) {{
+{_block(":root", mode_vars(D))}}}
+
+/* windows: the compositor rim draws the window's dark edge + light inner line; GTK adds
+   nothing on top (an outline here doubled the light line round the corners). Maximized
+   and tiled windows lose the CSD shadow like stock libadwaita. */
+window.csd.maximized, window.csd.tiled, window.csd.tiled-top, window.csd.tiled-left,
+window.csd.tiled-right, window.csd.tiled-bottom {{ box-shadow: none; outline: none; }}
+
+/* floating sidebar: an inset glass panel, concentric with the window corner
+   ({px(wr)} window − {px(inset)} inset = {px(sr)}) */
+{sidebar_sel} {{
+  margin: {px(inset)}; border-radius: {px(sr)}; box-shadow: var(--mak-sidebar-rim);
+}}
+.sidebar-pane .sidebar-pane {{ margin: 0; border-radius: 0; box-shadow: none; }}
+
+/* controls: capsules (radius = half the height, so tall custom buttons stay rounded
+   rectangles instead of turning into ovals) */
+button {{ border-radius: {px(h / 2)}; }}
+.linked:not(.vertical) > :first-child, .linked:not(.vertical) > :first-child > button {{
+  border-top-left-radius: {px(h / 2)}; border-bottom-left-radius: {px(h / 2)};
+}}
+.linked:not(.vertical) > :last-child, .linked:not(.vertical) > :last-child > button {{
+  border-top-right-radius: {px(h / 2)}; border-bottom-right-radius: {px(h / 2)};
+}}
+entry, spinbutton, passwordentry {{ border-radius: {px(fh / 2)}; }}
+dropdown > button, combobox > box > button.combo {{ border-radius: {px(h / 2)}; }}
+
+/* ── toolbar: Tahoe's capsules. Round-ended pills ({px(tbh)} high) floating in the bar,
+   a fill barely lighter than the bar, a thin light rim, no shadow blob. A lone icon
+   button is a circle; a group (back|forward, share·tag·more) shares one pill with short
+   hairline dividers; icon+chevron menu buttons are one pill. {px(gap)} between pills. */
+headerbar button:not(.mak-x), headerbar menubutton > button:not(.mak-x),
+headerbar dropdown > button:not(.mak-x),
+headerbar .linked:not(.vertical):not(.mak-x), headerbar splitbutton:not(.mak-x),
+headerbar entry, headerbar searchentry, headerbar spinbutton {{
+  background-color: var(--mak-pill); box-shadow: var(--mak-pill-rim); color: var(--mak-pill-fg);
+}}
+headerbar button:not(.mak-x), headerbar menubutton > button:not(.mak-x), headerbar dropdown > button:not(.mak-x) {{
+  padding: 0 {px(pad)};
+}}
+headerbar button.image-button:not(.mak-x), headerbar menubutton.image-button > button:not(.mak-x),
+headerbar menubutton > button.image-button:not(.mak-x) {{ padding: 0; min-width: {px(tbh)}; }}
+/* icon + chevron menu buttons: one pill, not a circle */
+headerbar menubutton > button.arrow-button:not(.mak-x), headerbar menubutton.image-button > button.arrow-button:not(.mak-x) {{
+  padding: 0 {px(pad - 2)} 0 {px(pad)}; min-width: 0;
+}}
+headerbar menubutton > button:not(.mak-x) > box {{ border-spacing: 5px; }}
+headerbar menubutton > button:not(.mak-x) arrow {{ -gtk-icon-size: 10px; min-width: 10px; min-height: 10px; }}
+headerbar > windowhandle box.start > :not(windowcontrols), headerbar > windowhandle box.end > :not(windowcontrols) {{ margin: 0 {px((gap - 6) / 2)}; }}
+headerbar .title, headerbar windowtitle .title {{ font-weight: 600; }}
+headerbar button:hover:not(.mak-x), headerbar menubutton > button:hover:not(.mak-x),
+headerbar dropdown > button:hover:not(.mak-x) {{ background-image: linear-gradient(var(--mak-pill-hover), var(--mak-pill-hover)); }}
+headerbar button:active:not(.mak-x), headerbar menubutton > button:active:not(.mak-x),
+headerbar button:checked:not(.mak-x), headerbar menubutton > button:checked:not(.mak-x),
+headerbar dropdown > button:active:not(.mak-x) {{ background-image: linear-gradient(var(--mak-pill-press), var(--mak-pill-press)); }}
+headerbar button.suggested-action:not(.mak-x) {{ background-color: var(--accent-bg-color); color: var(--accent-fg-color); }}
+/* cells of a group: part of the group's pill, no fill or rim of their own */
+headerbar .linked:not(.vertical):not(.mak-x), headerbar splitbutton:not(.mak-x) {{ padding: 0 {px(gpad)}; border-spacing: 0; }}
+{cells} {{
+  background-color: transparent; box-shadow: none; backdrop-filter: none; min-width: {px(cell_w)}; padding: 0 {px(4)};
+}}
+/* the divider: a short hairline at the cell's leading edge (~55% of the pill) */
+/* (idle cells are square so the round clip does not eat the hairline; hover rounds them) */
+headerbar .linked:not(.vertical) > button:not(:first-child):not(:hover):not(:active):not(:checked):not(.mak-x):not(.mak-y),
+headerbar .linked:not(.vertical) > menubutton:not(:first-child) > button:not(:hover):not(:active):not(:checked):not(.mak-x):not(.mak-y),
+headerbar splitbutton > menubutton > button:not(:hover):not(:active):not(:checked):not(.mak-x):not(.mak-y) {{
+  background-image: image(var(--mak-pill-div)); border-radius: 0;
+  background-size: 1px {px(round(tbh * 0.55))}; background-repeat: no-repeat; background-position: left center;
+}}
+headerbar .linked:not(.vertical) > button:hover:not(.mak-x):not(.mak-y),
+headerbar splitbutton > button:hover:not(.mak-x):not(.mak-y),
+headerbar splitbutton > menubutton > button:hover:not(.mak-x):not(.mak-y) {{
+  background-image: linear-gradient(var(--mak-pill-hover), var(--mak-pill-hover)); background-size: auto;
+}}
+headerbar .linked:not(.vertical) > button:disabled:not(.mak-x):not(.mak-y) {{ opacity: 1; color: color-mix(in srgb, var(--mak-pill-fg) 40%, transparent); }}
+headerbar windowcontrols > button:not(.mak-x):not(.mak-y) {{ box-shadow: none; background-image: none; backdrop-filter: none; }}
+/* Files' path bar is one capsule; its crumbs are plain text until hovered */
+headerbar .nautilus-pathbar {{ background-color: var(--mak-pill); box-shadow: var(--mak-pill-rim); border-radius: 999px; }}
+headerbar .nautilus-pathbar button:not(.mak-x), headerbar .nautilus-pathbar menubutton > button:not(.mak-x) {{
+  background-color: transparent; box-shadow: none; padding: 0 8px;
+}}
+/* header bars laid over content (Loupe, Showtime, any extend-content-to-top-edge view):
+   real glass, the content blurred behind each capsule */
+.osd headerbar button:not(.mak-x), headerbar.osd button:not(.mak-x),
+.osd headerbar menubutton > button:not(.mak-x), headerbar.osd menubutton > button:not(.mak-x),
+.osd headerbar .linked:not(.vertical):not(.mak-x), headerbar.osd .linked:not(.vertical):not(.mak-x) {{
+  background-color: var(--mak-glass); backdrop-filter: blur(14px);
+}}
+
+/* menus and popovers: the same rim pair (light inside, dark outside) */
+popover.menu > contents, popover.menu.background > contents {{
+  box-shadow: var(--mak-menu-shadow), 0 0 0 0.5px var(--mak-rim-out), inset 0 0 0 1px var(--mak-rim-in);
+}}
+popover > contents {{
+  box-shadow: var(--mak-popover-shadow), 0 0 0 0.5px var(--mak-rim-out), inset 0 0 0 1px var(--mak-rim-in);
+}}
+
+/* scroll edge effect: content that scrolls under the top (or bottom) edge is blurred
+   and fades into the surface, with a soft shade at the very edge. The bands only show
+   while there is more content in that direction. */
+scrolledwindow > undershoot.top {{
+  background-image: {edge("var(--view-bg-color)", "bottom")};
+  backdrop-filter: blur(6px); box-shadow: inset 0 7px 8px -7px var(--mak-edge-shade);
+}}
+scrolledwindow > undershoot.bottom {{
+  background-image: {edge("var(--view-bg-color)", "top")};
+  backdrop-filter: blur(6px); box-shadow: inset 0 -7px 8px -7px var(--mak-edge-shade);
+}}
+.sidebar-pane scrolledwindow > undershoot.top {{ background-image: {edge("var(--mak-sidebar)", "bottom")}; }}
+.sidebar-pane scrolledwindow > undershoot.bottom {{ background-image: {edge("var(--mak-sidebar)", "top")}; }}
+popover scrolledwindow > undershoot.top {{ background-image: {edge("var(--mak-popover-bg)", "bottom")}; backdrop-filter: none; box-shadow: none; }}
+popover scrolledwindow > undershoot.bottom {{ background-image: {edge("var(--mak-popover-bg)", "top")}; backdrop-filter: none; box-shadow: none; }}
+"""

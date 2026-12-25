@@ -258,6 +258,39 @@ tooltip, tooltip.background {{ border-radius: {px(m.tooltip_radius)}; background
 tooltip * {{ color: {c(m.tooltip_fg)}; }}
 scrollbar {{ background: transparent; border: none; }}
 scrollbar slider {{ min-width: {px(m.scroll_w)}; min-height: {px(m.scroll_w)}; border-radius: 999px; background-color: {c(m.scroll_thumb)}; border: 2px solid transparent; }}
+""" + (_tahoe(m) if m.version == "tahoe" else "")
+
+
+def _tahoe(m):
+    """macOS 26 extras GTK 3 can draw: capsule controls, the toolbar pills' fill and rim,
+    and the scroll edge as a gradient only (GTK 3 has no backdrop-filter)."""
+    c = C.css
+    h, fh = m.btn_h["regular"], m.field_h["regular"]
+    bg = c(m.content_bg)
+    if m.dark:
+        pill, rim = "rgba(255,255,255,0.06)", "inset 0 1px rgba(255,255,255,0.05), inset 0 0 0 1px rgba(255,255,255,0.11)"
+        shade = "rgba(0,0,0,0.30)"
+    else:
+        pill, rim = "rgba(255,255,255,0.72)", "inset 0 0 0 1px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.05)"
+        shade = "rgba(0,0,0,0.06)"
+    return f"""
+/* Tahoe: capsules, toolbar pills, scroll edges */
+button {{ border-radius: {px(h / 2)}; }}
+.linked:not(.vertical) > button:first-child {{ border-radius: {px(h / 2)} 0 0 {px(h / 2)}; }}
+.linked:not(.vertical) > button:last-child {{ border-radius: 0 {px(h / 2)} {px(h / 2)} 0; }}
+entry {{ border-radius: {px(fh / 2)}; }}
+headerbar button:not(.titlebutton), headerbar .linked > button:not(.titlebutton), headerbar entry {{
+  background: {pill}; box-shadow: {rim};
+}}
+headerbar .linked:not(.vertical) > button:not(.titlebutton) {{ box-shadow: {rim}; }}
+scrolledwindow undershoot.top {{
+  background: linear-gradient(to bottom, alpha({bg}, 0.85), alpha({bg}, 0.4) 45%, alpha({bg}, 0));
+  box-shadow: inset 0 7px 8px -7px {shade}; border: none;
+}}
+scrolledwindow undershoot.bottom {{
+  background: linear-gradient(to top, alpha({bg}, 0.85), alpha({bg}, 0.4) 45%, alpha({bg}, 0));
+  box-shadow: inset 0 -7px 8px -7px {shade}; border: none;
+}}
 """
 
 
