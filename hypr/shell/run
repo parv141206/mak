@@ -1,0 +1,8 @@
+#!/bin/sh
+# Start the mak shell. Uses the GNOME icon theme so app icons match the GNOME rice.
+# Usage: hypr/shell/run [extra qs args]      (e.g. from Hyprland: exec-once)
+dir=$(dirname "$(readlink -f "$0")")
+theme=$(gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null | tr -d "'")
+export QS_ICON_THEME="${QS_ICON_THEME:-${theme:-hicolor}}"
+export QS_NO_RELOAD_POPUP=1
+exec qs -p "$dir" "$@"
