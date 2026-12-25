@@ -85,16 +85,19 @@ void main() {
         a = max(a, a + bandAmt * 0.3);
     }
 
-    // specular rim: a bright 1px line, strongest where the edge faces the light, with a
-    // weaker inner reflection on the opposite edge
-    float rimMask = 1.0 - smoothstep(0.4, 1.5, inside);
-    float spec = rimMask * rim * (0.35 + 0.65 * pow(max(facing, 0.0), 1.2) + 0.3 * pow(max(-facing, 0.0), 2.0));
-    float specA = clamp(spec * mix(0.85, 0.42, dark), 0.0, 1.0);
-    // soft inner glow just inside the lit edge (the "thickness" of the glass)
-    float glow = (1.0 - smoothstep(1.0, 7.0, inside)) * max(facing, 0.0) * rim * mix(0.10, 0.05, dark);
-
-    // hairline border (outermost pixel), under the rim
+    // Tahoe rim, two device pixels: the outermost one is the hairline (`border`: a faint
+    // dark line over hyprglass, which separates the glass from bright backdrops), and just
+    // inside it a 1px specular line, brightest where the edge faces the light (top-left),
+    // still clearly there on the far side (bottom-right catches a reflection), never grey.
     float hair = 1.0 - smoothstep(0.0, 1.0, inside);
+    float rimMask = smoothstep(0.3, 1.0, inside) * (1.0 - smoothstep(2.0, 3.2, inside));
+    float lit = pow(max(facing, 0.0), 1.1);
+    float back = pow(max(-facing, 0.0), 2.0);
+    float spec = rimMask * rim * (0.5 + 0.5 * lit + 0.35 * back);
+    float specA = clamp(spec * mix(0.92, 0.78, dark), 0.0, 1.0);
+    // soft inner glow just inside the lit edge (the "thickness" of the glass)
+    float glow = (1.0 - smoothstep(1.5, 8.0, inside)) * lit * rim * mix(0.10, 0.06, dark);
+
     col = mix(col, border.rgb, hair * border.a);
     a = mix(a, max(a, border.a), hair);
 

@@ -41,10 +41,14 @@ wallpaper. It follows the GNOME mak rice (read-only): design version (Tahoe / Go
 | `mak-overview`      | overlay    | `no_anim`, **no blur** (the shell draws its own blurred wallpaper backdrop so it fades smoothly) |
 | `mak-lock`          | session lock | — |
 
-Liquid glass is drawn by hyprglass (presets in `compositor/hyprland.lua`): tint, blur,
-saturation, lens refraction at the rim (`edge_height`), specular light. Over it a `Glass`
+Liquid glass is drawn by hyprglass (presets in `compositor/hyprland.lua`). Like Tahoe it
+is mostly clear: a small blur (dock 3 px, Control Center 5 px, menus/Spotlight 7 px, x2
+passes) plus a saturation lift, so what is behind stays recognisable, and a lens rim
+(`edge_height` 18-24 over an 11-14 px edge) that visibly bends it toward the edges.
+Windows are opaque (no whole-window opacity); glass shows only behind apps' own
+translucent backgrounds. Over it a `Glass`
 item is only a clear fill (7-10 % alpha, just above the 0.03 contour cutoff, so the
-compositor traces each shape) plus a light hairline/specular rim drawn by
+compositor traces each shape) plus the Tahoe rim drawn by
 `shaders/glass.frag`, and no QML shadow (it would be traced as glass). Without the plugin
 `Glass` falls back to a frosted tint for Hyprland's blur with its own lensing band; the precompiled `glass.frag.qsb` is committed
 (rebuild: `/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o shaders/glass.frag.qsb shaders/glass.frag`).

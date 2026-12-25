@@ -12,7 +12,8 @@ Item {
     property real radius: Theme.popoverRadius
     property color fillColor: Theme.glassFill
     property color borderColor: Theme.glassBorder
-    property real rim: Theme.glassRim
+    // over hyprglass every surface gets the same Tahoe rim (see glass.frag)
+    property real rim: Theme.compositorGlass ? (Theme.dark ? 0.85 : 1) : Theme.glassRim
     property real band: Theme.compositorGlass ? 0 : Theme.glassBand
     property real bandWidth: Theme.glassBandWidth
     // 0 = circular corners (what hyprglass draws for region/shape glass), 1 = continuous

@@ -136,7 +136,7 @@ hl.config({
         -- floating panels show the real content behind them.
         blur = {
             enabled           = true,
-            size              = 6,
+            size              = 4,
             passes            = 2,
             new_optimizations = true,
             xray              = false,
@@ -260,69 +260,73 @@ pcall(function()
         windows = { background_cache = true, live_resample = true, live_resample_fps = 60 },
     })
 
-    -- Apple-ish liquid glass: pomme (Apple look-alike) toned down for big windows,
-    -- no tint so the user's GTK/kitty colours stay true.
+    -- Behind translucent window backgrounds (terminals, sidebars): a light frost so text
+    -- in front stays readable, a soft rim, no tint so the app's own colours stay true.
     hg.preset("mak", {
         inherits          = "pomme",
-        blur_strength     = 1.6,
-        refraction_strength = 0.9,
-        bevel_strength    = 0.14,
+        blur_strength     = 0.9,
+        refraction_strength = 0.5,
+        bevel_strength    = 0.0,
         specular_strength = 0.18,
-        edge_thickness_px = 14,
-        dark  = { brightness = 0.92, contrast = 1.0, tint_color = 0x00000000 },
-        light = { brightness = 1.04, contrast = 1.0, tint_color = 0x00000000 },
+        edge_thickness_px = 10,
+        dark  = { brightness = 0.95, contrast = 1.0, saturation = 1.2, tint_color = 0x00000000 },
+        light = { brightness = 1.04, contrast = 1.0, saturation = 1.15, tint_color = 0x00000000 },
     })
     -- Control Center modules and the OSD: clear glass like the Dock, a little more frost.
     hg.preset("mak-ui", {
         inherits            = "pomme",
-        blur_strength       = 1.2,
+        blur_strength       = 0.42,
+        blur_iterations     = 2,
         refraction_strength = 0.9,
-        edge_thickness_px   = 14,
+        edge_thickness_px   = 11,
         edge_height         = 18,
-        fresnel_reflection  = 0.2,
-        chromatic_aberration = 0.2,
+        fresnel_reflection  = 0.0,
+        chromatic_aberration = 0.15,
         specular_strength   = 1.0,
         bevel_strength      = 0.0,
-        fresnel_strength    = 0.5,
-        dark  = { brightness = 1.0, contrast = 0.9, saturation = 1.25, vibrancy = 0.15, tint_color = 0xffffff10 },
-        light = { brightness = 1.06, contrast = 0.9, saturation = 1.2, vibrancy = 0.1, tint_color = 0xffffff30 },
+        fresnel_strength    = 0.4,
+        dark  = { brightness = 0.98, contrast = 0.95, saturation = 1.3, vibrancy = 0.1, tint_color = 0x1a1a1e1c },
+        light = { brightness = 1.05, contrast = 0.95, saturation = 1.25, vibrancy = 0.1, tint_color = 0xffffff30 },
     })
-    -- The Dock: Tahoe's clear liquid glass. A faint white lift (no grey paint), a light
-    -- frost, a 16 px lens rim (edge_height) that bends what is behind it, specular light
+    -- The Dock: Tahoe's clear liquid glass. A 3 px blur so what is behind stays legible, a
+    -- 14 px lens rim (edge_height 24) that visibly bends it toward the edge, specular light
     -- and a saturation lift. Measured against Apple's Tahoe press images.
     hg.preset("mak-dock", {
         inherits            = "pomme",
-        blur_strength       = 0.9,
-        refraction_strength = 0.8,
-        refraction_spread   = 0.25,
-        edge_thickness_px   = 10,
-        chromatic_aberration = 0.1,
+        blur_strength       = 0.25,
+        blur_iterations     = 2,
+        refraction_strength = 0.9,
+        edge_thickness_px   = 14,
+        edge_height         = 24,
+        fresnel_reflection  = 0.0,
+        chromatic_aberration = 0.15,
         specular_strength   = 1.0,
-        bevel_strength      = 0.0,   -- the shell draws an all-round light edge instead
-        fresnel_strength    = 1.6,
-        dark  = { brightness = 0.96, contrast = 0.9, saturation = 1.2, vibrancy = 0.15, tint_color = 0x2a2a3038 },
-        light = { brightness = 1.06, contrast = 0.9, saturation = 1.2, vibrancy = 0.1, tint_color = 0xffffff30 },
+        bevel_strength      = 0.0,
+        fresnel_strength    = 0.4,
+        dark  = { brightness = 1.0, contrast = 0.95, saturation = 1.3, vibrancy = 0.1, tint_color = 0x2a2a3020 },
+        light = { brightness = 1.05, contrast = 0.95, saturation = 1.25, vibrancy = 0.1, tint_color = 0xffffff26 },
     })
     -- Menus, Spotlight, notifications, the switcher: the same glass, frosted more so text
     -- on it stays legible over any wallpaper (macOS' "regular" glass).
     hg.preset("mak-menu", {
         inherits            = "pomme",
-        blur_strength       = 2.2,
-        refraction_strength = 0.8,
+        blur_strength       = 0.6,
+        blur_iterations     = 2,
+        refraction_strength = 0.75,
         edge_thickness_px   = 12,
-        edge_height         = 14,
-        fresnel_reflection  = 0.15,
-        chromatic_aberration = 0.15,
+        edge_height         = 18,
+        fresnel_reflection  = 0.0,
+        chromatic_aberration = 0.12,
         specular_strength   = 1.0,
         bevel_strength      = 0.0,
-        fresnel_strength    = 0.4,
-        dark  = { brightness = 0.82, contrast = 0.9, saturation = 1.3, vibrancy = 0.15, tint_color = 0x1c1c1e5c },
-        light = { brightness = 1.08, contrast = 0.9, saturation = 1.25, vibrancy = 0.1, tint_color = 0xf6f6f866 },
+        fresnel_strength    = 0.35,
+        dark  = { brightness = 0.86, contrast = 0.92, saturation = 1.3, vibrancy = 0.1, tint_color = 0x1c1c1e6a },
+        light = { brightness = 1.06, contrast = 0.92, saturation = 1.25, vibrancy = 0.1, tint_color = 0xf6f6f87a },
     })
     -- The menu bar is see-through on macOS 26: barely any glass.
     hg.preset("mak-bar", {
         inherits          = "subtle",
-        blur_strength     = 0.8,
+        blur_strength     = 0.35,
         refraction_strength = 0.2,
         bevel_strength    = 0.0,
         specular_strength = 0.0,
@@ -412,12 +416,11 @@ hl.window_rule({ name = "bars-off-fullscreen", match = { fullscreen = true }, ["
 ------------------------------------------------------------------------------
 -- Window rules
 ------------------------------------------------------------------------------
--- Catch-all translucency: this must stay ABOVE the per-app rules (later rules win).
--- Compositor opacity < 1 is what lets hyprglass show the refracted background.
-hl.window_rule({ name = "glass-default", match = { class = ".*" }, opacity = "0.92 0.86" })
-
--- Terminals: slightly translucent (kitty also has its own background_opacity).
-hl.window_rule({ name = "glass-kitty", match = { class = "^(kitty|foot|Alacritty|com.mitchellh.ghostty)$" }, opacity = "0.95 0.9" })
+-- Windows are opaque, like on macOS: whole-window opacity also fades the text, which no
+-- Mac app does. Glass shows only where an app itself draws a translucent background
+-- (kitty/foot/ghostty background_opacity, translucent sidebars of apps that support it);
+-- skip_opaque_windows keeps fully opaque windows free of glass work.
+hl.window_rule({ name = "glass-default", match = { class = ".*" }, opacity = "1.0 1.0" })
 
 -- Fully opaque, no glass: video, games, image viewers, PiP, screen sharing, fullscreen.
 local opaque = {
