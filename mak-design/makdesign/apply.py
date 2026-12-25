@@ -174,7 +174,12 @@ def apply(p=None, session_files=True):
     ]
     if scheme:
         sets.append(("org.gnome.desktop.interface", "color-scheme", scheme))
-    for icon in ("MacTahoe", "WhiteSur", "MacTahoe-dark"):
+    # keep a mak icon style the user picked (Mak-Icons-Dark / -Tinted-* / -Clear-*)
+    cur = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "icon-theme"],
+                         capture_output=True, text=True).stdout.strip().strip("'")
+    keep_icons = cur.startswith("Mak-Icons-") and any(
+        os.path.isdir(os.path.join(d, cur)) for d in (os.path.join(HOME, ".local/share/icons"), "/usr/share/icons"))
+    for icon in (() if keep_icons else ("MacTahoe", "WhiteSur", "MacTahoe-dark")):
         if os.path.isdir(os.path.join(HOME, ".local/share/icons", icon)) or os.path.isdir("/usr/share/icons/" + icon) \
                 or os.path.isdir(os.path.join(HOME, ".icons", icon)):
             sets.append(("org.gnome.desktop.interface", "icon-theme", icon))
