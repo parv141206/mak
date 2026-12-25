@@ -760,7 +760,10 @@ class MakSettingsBridge:
             except Exception:
                 pass
 
-    def get_chromium_topbar_accent(self): return self._get_s("chromium-topbar-accent", None, None, "default")
+    def get_design_window_glass(self): return self._get_b("design-window-glass", None, None, False)
+    def set_design_window_glass(self, v): self._set_b("design-window-glass", None, None, v)
+
+    def get_chromium_topbar_accent(self): return self._get_s("chromium-topbar-accent", None, None, "accent")
     def set_chromium_topbar_accent(self, v):
         self._set_s("chromium-topbar-accent", None, None, v)
         try:
@@ -1550,3 +1553,110 @@ class MakSettingsBridge:
 
         return True, applied_count
 
+
+    # ── mak-design engine (macOS version, appearance, accent) ─────────────
+    # The mak-design session daemon watches these keys and regenerates every
+    # GTK 3/4, libadwaita, shell and app theme, so the app only writes them.
+    DESIGN_KEYS = ("design-version", "design-appearance", "design-glass-tint",
+                   "design-sidebar-size", "design-font-scale", "design-engine")
+
+    def _design_settings(self):
+        """A Gio.Settings for the mak schema that knows the design-* keys.
+
+        The schema copy found first by load_settings() can be an older compiled
+        one without them, so try the default source (honours GSETTINGS_SCHEMA_DIR),
+        then the installed extension, then compile the repo's XML into the user
+        cache. Every copy shares the same dconf path, so writes land in one place.
+        """
+        if getattr(self, "_design", None) is not None:
+            return self._design
+        if self._has_key(self.mak, "design-version"):
+            self._design = self.mak
+            return self._design
+        schema_id = "org.gnome.shell.extensions.mak"
+        sources = []
+        try:
+            sources.append(Gio.SettingsSchemaSource.get_default())
+        except Exception:
+            pass
+        repo_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "mak-extension", "schemas"))
+        for d in (os.path.join(HOME, ".local/share/gnome-shell/extensions/mak@local/schemas"),):
+            if os.path.isdir(d):
+                try: sources.append(Gio.SettingsSchemaSource.new_from_directory(d, None, False))
+                except Exception: pass
+        cache_dir = os.path.join(GLib.get_user_cache_dir(), "mak-app", "schemas")
+        xml = os.path.join(repo_dir, schema_id + ".gschema.xml")
+        if os.path.exists(xml):
+            try:
+                os.makedirs(cache_dir, exist_ok=True)
+                compiled = os.path.join(cache_dir, "gschemas.compiled")
+                if not os.path.exists(compiled) or os.path.getmtime(compiled) < os.path.getmtime(xml):
+                    subprocess.run(["glib-compile-schemas", "--strict", "--schema-file=" + xml,
+                                    "--targetdir=" + cache_dir], capture_output=True, check=False)
+                    if not os.path.exists(compiled):
+                        subprocess.run(["glib-compile-schemas", "--targetdir=" + cache_dir, repo_dir],
+                                       capture_output=True, check=False)
+                sources.append(Gio.SettingsSchemaSource.new_from_directory(cache_dir, None, False))
+            except Exception as e:
+                print(f"[Bridge] Could not compile design schema: {e}")
+        for src in sources:
+            try:
+                s = src.lookup(schema_id, True) if src else None
+                if s and s.has_key("design-version"):
+                    self._design = Gio.Settings.new_full(s, None, None)
+                    return self._design
+            except Exception:
+                pass
+        self._design = None
+        return None
+
+    def has_design_engine(self):
+        return self._design_settings() is not None
+
+    def _dget(self, key, kind, default):
+        s = self._design_settings()
+        if s is None:
+            return default
+        try:
+            return getattr(s, "get_" + kind)(key)
+        except Exception:
+            return default
+
+    def _dset(self, key, kind, val):
+        s = self._design_settings()
+        if s is None:
+            print(f"[Bridge] design key {key} unavailable (schema not compiled with design-* keys)")
+            return
+        try:
+            getattr(s, "set_" + kind)(key, val)
+        except Exception as e:
+            print(f"[Bridge] Error setting {key}: {e}")
+
+    def connect_design_changed(self, callback):
+        s = self._design_settings()
+        return s.connect("changed", lambda _s, key: callback(key)) if s else None
+
+    def get_design_version(self): return self._dget("design-version", "string", "tahoe")
+    def set_design_version(self, v): self._dset("design-version", "string", v)
+
+    def get_design_appearance(self): return self._dget("design-appearance", "string", "auto")
+    def set_design_appearance(self, v):
+        self._dset("design-appearance", "string", v)
+        # libadwaita follows color-scheme instantly; the daemon handles the rest.
+        scheme = {"light": "prefer-light", "dark": "prefer-dark"}.get(v, "default")
+        try:
+            Gio.Settings.new("org.gnome.desktop.interface").set_string("color-scheme", scheme)
+        except Exception as e:
+            print(f"[Bridge] Error setting color-scheme: {e}")
+
+    def get_design_glass_tint(self): return self._dget("design-glass-tint", "double", 0.0)
+    def set_design_glass_tint(self, v): self._dset("design-glass-tint", "double", float(v))
+
+    def get_design_sidebar_size(self): return self._dget("design-sidebar-size", "string", "medium")
+    def set_design_sidebar_size(self, v): self._dset("design-sidebar-size", "string", v)
+
+    def get_design_font_scale(self): return self._dget("design-font-scale", "double", 1.0)
+    def set_design_font_scale(self, v): self._dset("design-font-scale", "double", float(v))
+
+    def get_design_engine(self): return self._dget("design-engine", "boolean", False)
+    def set_design_engine(self, v): self._dset("design-engine", "boolean", bool(v))

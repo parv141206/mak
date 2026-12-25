@@ -35,7 +35,7 @@ export const MacBatteryWidget = GObject.registerClass(
     class MacBatteryWidget extends St.BoxLayout {
         _init(extension) {
             super._init({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-mac-battery-box',
                 y_align: Clutter.ActorAlign.CENTER,
                 reactive: true,

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.mak-lock" path="/org/gnome/shell/extensions/mak-lock/">
+    <key name="provide-lock" type="b"><default>true</default>
+      <summary>Provide a screen lock when GNOME's own one is unavailable (no GDM)</summary></key>
+    <key name="pam-service" type="s"><default>'login'</default>
+      <summary>PAM service used to check the password</summary></key>
+    <key name="clock-format" type="s"><default>'auto'</default>
+      <summary>auto, 12h or 24h</summary></key>
+    <key name="clock-position" type="s"><default>'top'</default>
+      <summary>top or center</summary></key>
+    <key name="clock-size" type="i"><range min="48" max="220"/><default>124</default>
+      <summary>Clock font size (px)</summary></key>
+    <key name="clock-weight" type="i"><range min="100" max="900"/><default>600</default>
+      <summary>Clock font weight</summary></key>
+    <key name="font" type="s"><default>'Inter Display'</default>
+      <summary>Font family for the clock and date</summary></key>
+    <key name="show-date" type="b"><default>true</default>
+      <summary>Show the date above the clock</summary></key>
+    <key name="date-format" type="s"><default>'%A, %-d %B'</default>
+      <summary>strftime format of the date</summary></key>
+    <key name="message" type="s"><default>''</default>
+      <summary>Lock screen message shown under the clock</summary></key>
+    <key name="blur" type="i"><range min="0" max="100"/><default>0</default>
+      <summary>Wallpaper blur radius (0 = sharp like macOS)</summary></key>
+    <key name="dim" type="i"><range min="0" max="80"/><default>18</default>
+      <summary>Wallpaper dimming in percent</summary></key>
+    <key name="show-user" type="b"><default>true</default>
+      <summary>Show avatar and name</summary></key>
+    <key name="avatar-size" type="i"><range min="32" max="160"/><default>64</default>
+      <summary>Avatar size (px)</summary></key>
+    <key name="prompt-always" type="b"><default>true</default>
+      <summary>Show the password field straight away (macOS); otherwise after a key or click</summary></key>
+    <key name="placeholder" type="s"><default>'Enter Password'</default>
+      <summary>Password field placeholder</summary></key>
+    <key name="show-notifications" type="b"><default>true</default>
+      <summary>Show a count of notifications that arrived while locked</summary></key>
+  </schema>
+</schemalist>

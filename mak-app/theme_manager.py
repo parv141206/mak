@@ -1204,6 +1204,20 @@ def get_icon_theme_for_accent(accent=None, is_dark=True):
             accent = res.stdout.strip().strip("'\"")
         except Exception:
             accent = "blue"
+    # Keep a user-chosen makicons theme (Mak-Icons-*); only flip Clear-Dark/Clear-Light with the scheme.
+    try:
+        cur = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "icon-theme"],
+                             capture_output=True, text=True).stdout.strip().strip("'\"")
+    except Exception:
+        cur = ""
+    if cur.startswith("Mak-Icons-"):
+        want = cur
+        if cur in ("Mak-Icons-Clear-Dark", "Mak-Icons-Clear-Light"):
+            want = "Mak-Icons-Clear-Dark" if is_dark else "Mak-Icons-Clear-Light"
+        roots = (os.path.expanduser("~/.local/share/icons"), "/usr/share/icons")
+        if any(os.path.isdir(os.path.join(r, want)) for r in roots):
+            return want
+        return cur
     if accent == "purple":
         return "MacTahoe-purple-dark" if is_dark else "MacTahoe-purple-light"
     return "MacTahoe-dark" if is_dark else "MacTahoe-light"

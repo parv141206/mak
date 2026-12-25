@@ -4,6 +4,24 @@ import { setPipelineFloat, setPipelineVec2 } from './passes.js';
 import { computeGaussianKernel, buildGaussianSnippet } from './shaderSource.js';
 import { uniformDeclarations } from '../shellVersion.js';
 
+
+// Gaussian snippets shared by every glass with the same kernel (see pipelines.js: reusing
+// a Snippet lets Cogl reuse the linked program instead of compiling a new one).
+const _gaussianSnippets = new Map();
+function _gaussianSnippet(kernel, dir) {
+    const src = buildGaussianSnippet(kernel, dir);
+    const key = dir + src.decl + src.body;
+    let sn = _gaussianSnippets.get(key);
+    if (!sn) {
+        sn = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, uniformDeclarations(src.decl), null);
+        sn.set_replace(src.body);
+        if (_gaussianSnippets.size > 32)
+            _gaussianSnippets.clear();
+        _gaussianSnippets.set(key, sn);
+    }
+    return sn;
+}
+
 export class BlurRenderer {
     _pipelines;
     _passes;
@@ -168,16 +186,10 @@ export class BlurRenderer {
     _compileGaussianPipelines(ctx, kernel) {
         this._gaussianHPipeline = Cogl.Pipeline.new(ctx);
         configureSamplerLayer(this._gaussianHPipeline, 0);
-        const hSnippet = buildGaussianSnippet(kernel, 'h');
-        const hSnip = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, uniformDeclarations(hSnippet.decl), null);
-        hSnip.set_replace(hSnippet.body);
-        this._gaussianHPipeline.add_snippet(hSnip);
+        this._gaussianHPipeline.add_snippet(_gaussianSnippet(kernel, 'h'));
         this._gaussianVPipeline = Cogl.Pipeline.new(ctx);
         configureSamplerLayer(this._gaussianVPipeline, 0);
-        const vSnippet = buildGaussianSnippet(kernel, 'v');
-        const vSnip = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, uniformDeclarations(vSnippet.decl), null);
-        vSnip.set_replace(vSnippet.body);
-        this._gaussianVPipeline.add_snippet(vSnip);
+        this._gaussianVPipeline.add_snippet(_gaussianSnippet(kernel, 'v'));
         this._gaussianKernel = kernel;
         this._gaussianPipelineDirty = false;
         this._pendingGaussianKernel = null;

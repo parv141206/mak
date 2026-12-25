@@ -37,6 +37,13 @@ uniform vec4 borderColor;
 uniform vec4 borderedAreaBounds;
 uniform float borderedAreaClipRadius;
 
+// 1: draw the border only over opaque content (keeps it off Chromium's transparent
+// gutters); 0: ignore content alpha (X11 clients inside a mutter frame read as alpha 0).
+uniform float contentAlphaMask;
+
+// Actor-local position of the offscreen texture's origin (the paint volume's origin).
+uniform vec2 texOrigin;
+
 // Exponent to use for squircle corners
 uniform float exponent;
 
@@ -55,11 +62,11 @@ float circleBounds(vec2 p, vec2 center, float clipRadius) {
     vec2 delta = p - center;
     float distSquared = dot(delta, delta);
 
-    float outerRadius = clipRadius + 0.75;
+    float outerRadius = clipRadius + 0.5;
     if (distSquared >= (outerRadius * outerRadius))
         return 0.0;
 
-    float innerRadius = clipRadius - 0.75;
+    float innerRadius = clipRadius - 0.5;
     if (distSquared <= (innerRadius * innerRadius))
         return 1.0;
 
@@ -77,10 +84,10 @@ float squircleBounds(vec2 p, vec2 center, float clipRadius, float exponent) {
 
     float dist = pow(powDx + powDy, 1.0 / exponent);
 
-    float outerRadius = clipRadius + 0.75;
+    float outerRadius = clipRadius + 0.5;
     if (dist >= outerRadius)
         return 0.0;
-    float innerRadius = clipRadius - 0.75;
+    float innerRadius = clipRadius - 0.5;
     if (dist <= innerRadius)
         return 1.0;
 
@@ -145,7 +152,7 @@ float getPointOpacity(vec2 p, vec4 bounds, float clipRadius, float exponent) {
 // at the beginning of the file, the `cogl_color_out` variable is used to set
 // the point color.
 void main() {
-    vec2 p = cogl_tex_coord0_in.xy / pixelStep;
+    vec2 p = cogl_tex_coord0_in.xy / pixelStep + texOrigin;
 
     float pointAlpha = getPointOpacity(p, bounds, clipRadius, exponent);
 
@@ -159,11 +166,15 @@ void main() {
         if (borderWidth > 0.0) {
             // Inner borders
             // Calculate if the point is located on the border itself
-            float borderAlpha = clamp(abs(pointAlpha - borderedAreaAlpha), 0.0, 1.0);
+            // Everything outside the inner curve is border; the outer edge's own coverage
+            // (pointAlpha, below) does the antialiasing. Taking the difference of the two
+            // coverages instead left the curve's outer pixels mostly window-coloured: a white
+            // fringe outside a broken grey ring.
+            float borderAlpha = clamp(1.0 - borderedAreaAlpha, 0.0, 1.0);
 
             // Mask border by window content alpha: never draw borders over empty/transparent
             // gutters outside the window (fixes extra floating border in Chromium/Electron)
-            borderAlpha *= clamp(cogl_color_out.a * 10.0, 0.0, 1.0);
+            borderAlpha *= mix(1.0, clamp(cogl_color_out.a * 10.0, 0.0, 1.0), contentAlphaMask);
 
             // Mix the window color and the border color
             cogl_color_out = mix(cogl_color_out, vec4(borderColor.rgb, 1.0), borderAlpha * borderColor.a);
@@ -171,7 +182,7 @@ void main() {
             cogl_color_out *= pointAlpha;
         } else {
             // Outer borders
-            float borderAlpha = borderedAreaAlpha * borderColor.a * clamp(cogl_color_out.a * 10.0, 0.0, 1.0);
+            float borderAlpha = borderedAreaAlpha * borderColor.a * mix(1.0, clamp(cogl_color_out.a * 10.0, 0.0, 1.0), contentAlphaMask);
             vec4 borderRect = vec4(borderColor.rgb, 1.0) * borderAlpha;
             // Then, if the point is also inside of the actual window
             // (pointAlpha = 1), draw the correct window pixel on top

@@ -100,7 +100,7 @@ uniform float dock_h;
 // Multi-region mode, for Quick Settings' toggle-button glass: up to
 // MAX_GLASS_REGIONS separate rounded rects drawn from the same blurred
 // texture. The regions must not overlap, and they get no drop shadow.
-#define MAX_GLASS_REGIONS 16
+#define MAX_GLASS_REGIONS 24
 uniform float multi_region_mode; // 0 = the single dock_* rect, 1 = regions
 uniform float region_count;
 uniform float region_x[MAX_GLASS_REGIONS]; // includes the padding
@@ -859,7 +859,9 @@ void main() {
 
     float rimDot = 1.0 - max(dot(normal, viewDir), 0.0);
     float rimFresnel = pow(max(rimDot, 0.0), max(rim_power, 0.001));
-    float lightMask = pow(abs(dot(normal, lightDir)), max(rim_directional_power, 1.0));
+    // Soft isotropic rim lighting to prevent harsh top/bottom artificial stripes
+    float dirMask = pow(abs(dot(normal, lightDir)), max(rim_directional_power, 1.0));
+    float lightMask = mix(1.0, dirMask, 0.20);
 
     // The inner shadow falls where the rim light does not, as on macOS. With
     // the surface light off it runs all the way round.

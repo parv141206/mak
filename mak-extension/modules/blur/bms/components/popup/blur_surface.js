@@ -17,6 +17,7 @@ const FULL_GEOMETRY_STYLE_CLASSES = [
     'quick-settings', 'quick-toggle-menu', 'screenshot-ui-panel',
     'notification-banner', 'snap-assistant',
     'osd-window', 'resize-popup', 'workspace-switcher',
+    'switcher-list',
     'modal-dialog', 'run-dialog',
     'bms-keyboard-surface',
 ];

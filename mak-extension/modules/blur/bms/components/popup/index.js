@@ -69,7 +69,6 @@ export const PopupBlur = class PopupBlur {
         );
 
         this.track_container(Main.uiGroup);
-        (Main.osdWindowManager?._osdWindows ?? []).forEach(window => this.track_container(window));
         this.track_container(Main.layoutManager?.modalDialogGroup);
         this.track_container(Main.layoutManager?.screenShieldGroup);
         this.track_container(Main.layoutManager?.unlockDialogGroup);
@@ -80,8 +79,30 @@ export const PopupBlur = class PopupBlur {
         this.track_container(Main.keyboard?.keyboardActor);
     }
 
+    _isLiquidGlassOrIgnored(actor) {
+        let curr = actor;
+        while (curr) {
+            if (
+                this.has_style_class(curr, 'liquid-glass-transparent') ||
+                this.has_style_class(curr, 'liquid-glass-qs-root') ||
+                this.has_style_class(curr, 'liquid-glass-menu-root') ||
+                this.has_style_class(curr, 'switcher-popup') ||
+                this.has_style_class(curr, 'switcher-list') ||
+                this.has_style_class(curr, 'osd-window') ||
+                this.has_style_class(curr, 'spotlight-material') ||
+                (curr?.has_style_class_name && (curr.has_style_class_name('quick-settings') || curr.has_style_class_name('quick-toggle-menu')))
+            ) {
+                return true;
+            }
+            if (curr === Main.layoutManager?.uiGroup || curr === global.stage)
+                break;
+            curr = curr.get_parent?.() ?? null;
+        }
+        return false;
+    }
+
     track_container(container) {
-        if (!container || this.containers.has(container))
+        if (!container || this.containers.has(container) || this._isLiquidGlassOrIgnored(container))
             return;
         if (!this.watch_actor(container))
             return;
@@ -117,7 +138,7 @@ export const PopupBlur = class PopupBlur {
     }
 
     try_blur(actor) {
-        if (this.is_internal_actor(actor) || !this.watch_actor(actor))
+        if (this.is_internal_actor(actor) || !this.watch_actor(actor) || this._isLiquidGlassOrIgnored(actor))
             return;
 
         this.message_stacks.scan(actor);
@@ -126,9 +147,6 @@ export const PopupBlur = class PopupBlur {
         const targets = this.get_blur_targets(actor);
 
         if (this.targets.is_blur_target_actor(actor))
-            this.track_container(actor);
-
-        if (this.has_style_class(actor, 'switcher-popup'))
             this.track_container(actor);
 
         if (this.is_window_actor(actor))
@@ -205,13 +223,8 @@ export const PopupBlur = class PopupBlur {
             || this.is_internal_actor(root_actor)
             || !this.watch_actor(target)
             || !this.watch_actor(root_actor)
-            || this.has_style_class(root_actor, 'liquid-glass-qs-root')
-            || this.has_style_class(target, 'liquid-glass-qs-root')
-            || this.has_style_class(root_actor, 'liquid-glass-transparent')
-            || this.has_style_class(target, 'liquid-glass-transparent')
-            || (target?.has_style_class_name && (target.has_style_class_name('quick-settings') || target.has_style_class_name('quick-toggle-menu')))
-            || this.has_style_class(root_actor, 'liquid-glass-menu-root')
-            || this.has_style_class(target, 'liquid-glass-menu-root')
+            || this._isLiquidGlassOrIgnored(target)
+            || this._isLiquidGlassOrIgnored(root_actor)
         )
             return;
 

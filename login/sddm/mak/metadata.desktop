@@ -1,0 +1,14 @@
+[SddmGreeterTheme]
+Name=mak
+Description=macOS-style login screen for the mak GNOME rice: blurred wallpaper, big clock, glass password pill
+Author=mak
+License=GPL-3.0
+Type=sddm-theme
+Version=1.0
+Website=
+Screenshot=preview.png
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=mak
+Theme-API=2.0
+QtVersion=6

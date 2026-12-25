@@ -36,7 +36,7 @@ export const CaffeineButton = GObject.registerClass(
 
             // Panel Button Layout: Icon + Countdown Badge
             const btnBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-caffeine-panel-box',
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -75,20 +75,20 @@ export const CaffeineButton = GObject.registerClass(
             this.menu.removeAll();
 
             const container = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-caffeine-container',
             });
             this.menu.box.add_child(container);
 
             // ── 1. HEADER ──
             const headerBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-caffeine-header',
                 y_align: Clutter.ActorAlign.CENTER,
             });
 
             const titleBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-caffeine-title-box',
                 x_expand: true,
             });
@@ -122,7 +122,7 @@ export const CaffeineButton = GObject.registerClass(
 
             // ── 3. DURATION PRESET OPTIONS ──
             const presetsBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-caffeine-presets-box',
             });
 
@@ -147,7 +147,7 @@ export const CaffeineButton = GObject.registerClass(
                 });
 
                 const rowContent = new St.BoxLayout({
-                    vertical: false,
+                    orientation: Clutter.Orientation.HORIZONTAL,
                     style_class: 'mak-caffeine-preset-content',
                     y_align: Clutter.ActorAlign.CENTER,
                 });

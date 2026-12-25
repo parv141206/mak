@@ -1,5 +1,6 @@
 import Meta from 'gi://Meta';
 import GLib from 'gi://GLib';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { BackdropGlass } from './rendering/backdropGlass.js';
 import { getWindowActors } from './actors/windows.js';
 import { isActorValid } from './actors/lifecycle.js';
@@ -184,6 +185,22 @@ export class ApplicationManager {
         return this._listContainsClass(blacklist, metaWindow.get_wm_class());
     }
 
+    _isChromeWindow(metaWindow) {
+        if (!metaWindow) return false;
+        const wmClass = (metaWindow.get_wm_class?.() || metaWindow.wmClass || '').toLowerCase();
+        const gtkAppId = (metaWindow.get_gtk_application_id?.() || metaWindow.gtkApplicationId || '').toLowerCase();
+        return wmClass.includes('google-chrome') ||
+               wmClass.includes('chromium') ||
+               wmClass.includes('brave') ||
+               gtkAppId.includes('google-chrome') ||
+               gtkAppId.includes('chromium') ||
+               gtkAppId.includes('brave');
+    }
+
+    _getChromeTopbarHeight(metaWindow) {
+        return 122;
+    }
+
     /**
      * Whether this is the menu the desktop itself puts up (right-click on the
      * wallpaper). On GNOME 50 / Wayland with Desktop Icons NG it is a
@@ -218,16 +235,19 @@ export class ApplicationManager {
         const metaWindow = windowActor.get_meta_window();
         if (!metaWindow)
             return null;
-        if (this._windowMatchesBlacklist(metaWindow))
+        if (this._windowMatchesBlacklist(metaWindow) && !this._isChromeWindow(metaWindow))
             return null;
         const windowType = metaWindow.get_window_type();
         if (this._isDesktopMenuWindow(metaWindow))
             return this._isProfileEnabled('desktop-menu') ? 'desktop-menu' : null;
         if (!this._isProfileEnabled('application'))
             return null;
+        // The design engine's translucent sidebars only need glass under GTK 4 windows.
+        if (this.windowFilter && !this.windowFilter(metaWindow))
+            return null;
         // "Apply to all windows" skips the whitelist but still only covers normal
         // and dialog windows, and still honours the blacklist.
-        if (this._settings.get_boolean('application-glass-all-windows')) {
+        if (this._settings.get_boolean('application-glass-all-windows') || this._isChromeWindow(metaWindow)) {
             const isNormal = windowType === Meta.WindowType.NORMAL ||
                 windowType === Meta.WindowType.DIALOG ||
                 windowType === Meta.WindowType.MODAL_DIALOG;
@@ -252,6 +272,11 @@ export class ApplicationManager {
         for (const state of this._states.values())
             this._cleanupState(state);
         this._states.clear();
+    }
+
+    setWindowFilter(filter) {
+        this.windowFilter = filter;
+        this._syncWhitelist();
     }
 
     _syncWhitelist() {
@@ -361,8 +386,14 @@ export class ApplicationManager {
         const surfaceActor = windowActor.get_first_child();
         if (!surfaceActor || !windowActor.get_parent())
             return;
+        const metaWin = windowActor.get_meta_window();
+        const isChrome = this._isChromeWindow(metaWin);
         const originalOpacity = surfaceActor.opacity;
-        surfaceActor.opacity = Math.round(this._getContentOpacity(profile) * 255);
+        if (isChrome) {
+            surfaceActor.opacity = 255;
+        } else {
+            surfaceActor.opacity = Math.round(this._getContentOpacity(profile) * 255);
+        }
         // Inside the window actor and below its surface: it moves, scales and
         // fades with the window, and it reads the stage after everything below
         // the window and before the window itself.
@@ -399,7 +430,6 @@ export class ApplicationManager {
                     this._forceGlassReallocation(state);
             }),
         });
-        const metaWin = windowActor.get_meta_window();
         if (metaWin) {
             state.signals.push({
                 obj: metaWin,
@@ -447,7 +477,8 @@ export class ApplicationManager {
 
     _syncState(state) {
         const actor = state.windowActor;
-        if (!actor.get_stage() || !actor.mapped) {
+        const inOverview = !!(Main.overview?.visible || Main.overview?._shown);
+        if (!actor.get_stage() || (!actor.mapped && !inOverview)) {
             this._hideGlass(state);
             return;
         }
@@ -457,7 +488,7 @@ export class ApplicationManager {
         // Folds the repaints of the setters below into one.
         state.glass.beginBatch();
         try {
-            this._syncStateInner(state, actor, metaWin);
+            this._syncStateInner(state, actor, metaWin, inOverview);
         }
         finally {
             state.glass.endBatch();
@@ -471,9 +502,9 @@ export class ApplicationManager {
      * the glass follows those transforms with the window. They still move it on
      * screen, so they are part of the signature that tells syncSources().
      */
-    _syncStateInner(state, actor, metaWin) {
+    _syncStateInner(state, actor, metaWin, inOverview = false) {
         const winWorkspace = metaWin.get_workspace();
-        if (winWorkspace && winWorkspace !== global.workspace_manager.get_active_workspace()) {
+        if (!inOverview && winWorkspace && winWorkspace !== global.workspace_manager.get_active_workspace()) {
             this._hideGlass(state);
             return;
         }
@@ -486,8 +517,10 @@ export class ApplicationManager {
         setActorVisible(state.glass, true);
         const [frameLocalX, frameLocalY] = this._frameLocalOffset(state, actor, rect, bufferRect);
         const margin = this._glassMargin;
+        const isChrome = this._isChromeWindow(metaWin);
+        const topbarH = isChrome ? Math.min(rect.height, this._getChromeTopbarHeight(metaWin)) : rect.height;
         const w = rect.width + margin * 2;
-        const h = rect.height + margin * 2;
+        const h = topbarH + margin * 2;
         const [pivotX, pivotY] = actor.get_pivot_point();
         const [actorW, actorH] = getAllocatedSize(actor);
         const moved = !this._updateGeometrySignature(state, [

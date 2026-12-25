@@ -11,6 +11,7 @@ import { WindowCornersModule } from './modules/window-corners/cornersModule.js';
 import { BlurModule } from './modules/blur/blurModule.js';
 import { MenuStyleController } from './modules/appearance/menuStyleController.js';
 import { ZenModule } from './modules/zen/zenModule.js';
+import { DesignModule } from './modules/design/designModule.js';
 
 export default class MakExtension extends Extension {
     async enable() {
@@ -66,12 +67,30 @@ export default class MakExtension extends Extension {
             this._zen = new ZenModule(this);
         }
 
+        try {
+            const { WidgetsModule } = await import('./modules/widgets/widgetsModule.js');
+            this._widgets = new WidgetsModule(this);
+        } catch (err) {
+            console.warn('[Mak] Widgets import error:', err);
+            this._widgets = null;
+        }
+
+        try {
+            const { AnimationsModule } = await import(`./modules/animations/animationsModule.js?v=${Date.now()}`);
+            this._animations = new AnimationsModule(this);
+        } catch (err) {
+            console.warn('[Mak] Dynamic Animations import error:', err);
+            this._animations = null;
+        }
+
         this._settingsChangedId = this._settings.connect('changed', (settings, key) => {
             this._onSettingChanged(key);
         });
 
-        // Always enable unified menu & shell appearance
-        this._menuStyle.enable();
+        // Shell appearance: the token-driven design engine (Tahoe / Golden Gate), or the
+        // legacy menu style controller when the engine is switched off.
+        this._design = new DesignModule(this);
+        this._syncDesignEngine();
 
         // Enable configured features
         if (this._settings.get_boolean('dock-enabled')) {
@@ -94,12 +113,43 @@ export default class MakExtension extends Extension {
             try { this._blur.enable(); } catch (e) { console.error('[Mak Blur] Enable error:', e); }
         }
 
+        if (this._settings.get_boolean('desktop-widgets-enabled')) {
+            try { this._widgets?.enable(); } catch (e) { console.error('[Mak Widgets] Enable error:', e); }
+        }
+
+        try { this._animations?.enable(); } catch (e) { console.error('[Mak Animations] Enable error:', e); }
+
         try { this._zen.enable(); } catch (e) { console.error('[Mak Zen] Enable error:', e); }
 
         console.log('[Mak] Unified macOS Experience Suite Enabled successfully.');
     }
 
+    // design.json changed: the shell glass takes its material from the same tokens.
+    _onDesignChanged(_tokens) {
+        try { this._blur?._liquidGlass?._shellGlass?.updateMaterial(); } catch (e) {}
+    }
+
+    _designEngineOn() {
+        return this._settings.settings_schema.has_key('design-engine') &&
+            this._settings.get_boolean('design-engine');
+    }
+
+    _syncDesignEngine() {
+        if (this._designEngineOn()) {
+            try { this._menuStyle?.disable(); } catch (e) {}
+            try { this._design.enable(); } catch (e) { console.error('[Mak Design] Enable error:', e); }
+        } else {
+            try { this._design?.disable(); } catch (e) {}
+            try { this._menuStyle.enable(); } catch (e) { console.error('[Mak Appearance] Enable error:', e); }
+        }
+    }
+
     _onSettingChanged(key) {
+        if (key === 'design-engine') {
+            this._design?.disable();
+            this._syncDesignEngine();
+            return;
+        }
         if (key === 'dock-enabled') {
             if (this._settings.get_boolean('dock-enabled'))
                 this._dock.enable();
@@ -142,6 +192,11 @@ export default class MakExtension extends Extension {
         } else if (key.startsWith('gap') || key === 'gaps-maximized' ||
                    key === 'auto-hide-mode' || key === 'dock-enabled' || key === 'dock-position') {
             this._windowGaps?.rebuild();
+        } else if (key === 'desktop-widgets-enabled') {
+            if (this._settings.get_boolean('desktop-widgets-enabled'))
+                this._widgets?.enable();
+            else
+                this._widgets?.disable();
         } else if (key === 'zen-mode-enabled') {
             if (this._settings.get_boolean('zen-mode-enabled'))
                 this._zen?.activate();
@@ -156,6 +211,8 @@ export default class MakExtension extends Extension {
             this._settingsChangedId = 0;
         }
 
+        try { this._animations?.disable(); } catch (e) {}
+        try { this._widgets?.disable(); } catch (e) {}
         try { this._zen?.disable(); } catch (e) {}
         try { this._dock?.disable(); } catch (e) {}
         try { this._topbar?.disable(); } catch (e) {}
@@ -164,6 +221,11 @@ export default class MakExtension extends Extension {
         try { this._windowCorners?.disable(); } catch (e) {}
         try { this._blur?.disable(); } catch (e) {}
         try { this._menuStyle?.disable(); } catch (e) {}
+        try { this._design?.disable(); } catch (e) {}
+
+        this._animations = null;
+        this._widgets = null;
+        this._design = null;
 
         this._zen = null;
         this._dock = null;

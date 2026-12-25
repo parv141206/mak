@@ -72,8 +72,12 @@ export function getRoundedCornersEffect(actor) {
  */
 export function computeBounds(actor, [x, y, width, height]) {
     const target = unwrapActor(actor) || actor;
-    const targetW = target.width || actor.width || 0;
-    const targetH = target.height || actor.height || 0;
+    const targetW = target.get_width ? target.get_width() : (target.width || actor.get_width?.() || actor.width || 0);
+    const targetH = target.get_height ? target.get_height() : (target.height || actor.get_height?.() || actor.height || 0);
+
+    const win = actor.metaWindow || actor.meta_window || actor.get_meta_window?.();
+    const clientType = win?.get_client_type?.();
+
     const bounds = {
         x1: x + 1,
         y1: y + 1,
@@ -83,7 +87,7 @@ export function computeBounds(actor, [x, y, width, height]) {
     // Kitty draws its window decoration by itself, so we need to manually
     // clip its shadow and recompute the outer bounds for it.
     if (getPref('tweak-kitty-terminal') &&
-        actor.metaWindow.get_client_type() === Meta.WindowClientType.WAYLAND &&
+        clientType === Meta.WindowClientType.WAYLAND &&
         actor.metaWindow.wmClass === 'kitty') {
         const [x1, y1, x2, y2] = APP_SHADOWS.kitty;
         bounds.x1 += x1;
@@ -147,13 +151,15 @@ export function updateShadowActorStyle(win, actor, borderRadius, shadow, padding
             win.fullscreen);
     const newChildStyle = hideShadowForMaximizedFullscreen
         ? 'opacity: 0;'
+        // The white box is inset 2px (concentric, radius - 2) so its antialiased edge (which the clip effect removes)
+        // sits under the window instead of leaving a 1px gap in the shadow at its edge.
         : `background: white;
-               border-radius: ${adjustedBorderRadius}px;
+               border-radius: ${Math.max(0, adjustedBorderRadius - 2)}px;
                ${boxShadowCss(shadow)};
-               margin: ${top}px
-                       ${right}px
-                       ${bottom}px
-                       ${left}px;`;
+               margin: ${top + 2}px
+                       ${right + 2}px
+                       ${bottom + 2}px
+                       ${left + 2}px;`;
     // Only update style and queue a redraw when the style actually changed.
     if (child.style !== newChildStyle) {
         child.style = newChildStyle;

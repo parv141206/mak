@@ -28,7 +28,7 @@ const BUTTON_ALPHA = 0.8;
 function _collectSubmenus(actor, into) {
     if (!actor)
         return;
-    if (actor instanceof St.Widget && actor.has_style_class_name('quick-toggle-menu'))
+    if (actor instanceof St.Widget && (actor.has_style_class_name('quick-toggle-menu') || actor.has_style_class_name('popup-sub-menu')))
         into.push(actor);
     for (let child of actor.get_children())
         _collectSubmenus(child, into);
@@ -156,8 +156,8 @@ export class QuickSettingsManager {
     _animationInterval = 16;
     _cachedSubmenus = null;
     _submenuAfterUpdateId = 0;
-    // quick-settings-apply-to, and the mode actually running.
-    _applyTo = 'background';
+    // quick-settings-apply-to, and the mode actually running (always toggles / individual pills mode).
+    _applyTo = 'toggles';
     _activeMode = null;
     // quick-settings-tint-color as normalized [r, g, b].
     _tintColorArray = [1.0, 1.0, 1.0];
@@ -212,7 +212,7 @@ export class QuickSettingsManager {
         this._springDamping = this._settings.get_double('quick-settings-spring-damping');
         this._springMass = this._settings.get_double('quick-settings-spring-mass');
         this._springScale.updateParams(this._springStiffness, this._springDamping, this._springMass);
-        this._applyTo = this._settings.get_int('quick-settings-apply-to') === 1 ? 'toggles' : 'background';
+        this._applyTo = 'toggles';
         this._toggleBaseStrength = this._settings.get_double('quick-settings-toggle-tint-strength');
         this._toggleCornerRadius = this._settings.get_double('quick-settings-toggle-corner-radius');
         if (this._settings.get_boolean('enable-quick-settings-glass')) {
@@ -287,11 +287,10 @@ export class QuickSettingsManager {
                 this.glass.setCornerRadius(this._cornerRadius);
             }
         });
-        // Rebuilds the effect in the new mode at once.
+        // Enforce individual liquid glass pills mode in all cases
         connectSetting('quick-settings-apply-to', () => {
-            const newMode = this._settings.get_int('quick-settings-apply-to') === 1 ? 'toggles' : 'background';
-            this._applyTo = newMode;
-            if (this._isEffectActive && this._activeMode !== null && this._activeMode !== newMode) {
+            this._applyTo = 'toggles';
+            if (this._isEffectActive && this._activeMode !== 'toggles') {
                 this._removeEffect();
                 this._applyEffect();
             }
@@ -368,14 +367,9 @@ export class QuickSettingsManager {
         this._isEffectActive = true;
         if (!this.targetActor)
             return;
-        this._activeMode = this._applyTo;
+        this._activeMode = 'toggles';
         this._tintColorArray = hexToColorArray(this._settings.get_string('quick-settings-tint-color'));
-        if (this._activeMode === 'toggles') {
-            this._applyToggleEffect();
-        }
-        else {
-            this._applyBackgroundEffect();
-        }
+        this._applyToggleEffect();
     }
 
     // Background mode: one sheet of glass behind the whole menu.
@@ -729,6 +723,32 @@ export class QuickSettingsManager {
             layout.maxX = Math.max(layout.maxX, regionX + regionW);
             layout.maxY = Math.max(layout.maxY, regionY + regionH);
         }
+        // Include open nested submenus (Power Mode selection, Wi-Fi networks, Bluetooth devices)
+        if (!this._cachedSubmenus) {
+            this._cachedSubmenus = [];
+            _collectSubmenus(this.menu?.actor, this._cachedSubmenus);
+        }
+        for (let submenu of this._cachedSubmenus) {
+            if (!submenu || !submenu.visible || !submenu.mapped)
+                continue;
+            let [absX, absY, w, h] = getTransformedRect(submenu);
+            if (Number.isNaN(absX) || Number.isNaN(absY) || Number.isNaN(w) || Number.isNaN(h) || w <= 0 || h <= 0)
+                continue;
+            let regionX = (absX - monitorX) - this._glassExpand - SHADER_PADDING;
+            let regionY = (absY - monitorY) - this._glassExpand - SHADER_PADDING;
+            let regionW = w + (this._glassExpand * 2) + (SHADER_PADDING * 2);
+            let regionH = h + (this._glassExpand * 2) + (SHADER_PADDING * 2);
+            layout.regions.push({
+                x: regionX, y: regionY, w: regionW, h: regionH,
+                tintR: this._tintColorArray[0], tintG: this._tintColorArray[1], tintB: this._tintColorArray[2],
+                baseStrength: this._toggleBaseStrength,
+            });
+            layout.minX = Math.min(layout.minX, regionX);
+            layout.minY = Math.min(layout.minY, regionY);
+            layout.maxX = Math.max(layout.maxX, regionX + regionW);
+            layout.maxY = Math.max(layout.maxY, regionY + regionH);
+        }
+
         return layout;
     }
 

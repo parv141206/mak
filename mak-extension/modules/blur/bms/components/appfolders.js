@@ -53,11 +53,13 @@ let _zoomAndFadeIn = function () {
     let [dialogX, dialogY] =
         this.child.get_transformed_position();
 
+    const childW = Math.max(1, this.child.width);
+    const childH = Math.max(1, this.child.height);
     this.child.set({
         translation_x: sourceX - dialogX,
         translation_y: sourceY - dialogY,
-        scale_x: this._source.width / this.child.width,
-        scale_y: this._source.height / this.child.height,
+        scale_x: this._source.width / childW,
+        scale_y: this._source.height / childH,
         opacity: 0,
     });
 
@@ -113,11 +115,13 @@ let _zoomAndFadeOut = function () {
         Clutter.AnimationMode.EASE_IN_QUAD
     );
 
+    const closeW = Math.max(1, this.child.width);
+    const closeH = Math.max(1, this.child.height);
     this.child.ease({
         translation_x: sourceX - dialogX,
         translation_y: sourceY - dialogY,
-        scale_x: this._source.width / this.child.width,
-        scale_y: this._source.height / this.child.height,
+        scale_x: this._source.width / closeW,
+        scale_y: this._source.height / closeH,
         opacity: 0,
         duration: FOLDER_DIALOG_ANIMATION_TIME,
         mode: Clutter.AnimationMode.EASE_OUT_QUAD,

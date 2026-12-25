@@ -29,7 +29,7 @@ export const BluetoothBatteryButton = GObject.registerClass(
 
             // Panel icon and mini battery indicator container
             this.panelBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-bt-panel-box',
                 x_align: Clutter.ActorAlign.CENTER,
                 y_align: Clutter.ActorAlign.CENTER,
@@ -68,14 +68,14 @@ export const BluetoothBatteryButton = GObject.registerClass(
             this.menu.box.add_style_class_name('mak-bt-menu');
 
             this.mainBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-bt-container',
             });
             this.menu.box.add_child(this.mainBox);
 
             // Header
             const headerBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-bt-header',
             });
             const headerLabel = new St.Label({
@@ -89,7 +89,7 @@ export const BluetoothBatteryButton = GObject.registerClass(
 
             // Devices list container
             this.devicesBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-bt-devices',
             });
             this.mainBox.add_child(this.devicesBox);
@@ -224,7 +224,7 @@ export const BluetoothBatteryButton = GObject.registerClass(
                 const battery = dev.battery_percentage !== undefined ? dev.battery_percentage : dev['battery-percentage'];
 
                 const itemBox = new St.BoxLayout({
-                    vertical: false,
+                    orientation: Clutter.Orientation.HORIZONTAL,
                     style_class: 'mak-bt-device-item',
                 });
 
@@ -244,7 +244,7 @@ export const BluetoothBatteryButton = GObject.registerClass(
 
                 if (battery !== undefined && battery >= 0) {
                     const batteryBox = new St.BoxLayout({
-                        vertical: false,
+                        orientation: Clutter.Orientation.HORIZONTAL,
                         style_class: 'mak-bt-battery-box',
                     });
 

@@ -73,7 +73,7 @@ export class ToggleStyles {
             return found;
         const leaf = this._toggleLeafKind(actor, inSystemItem);
         if (leaf === 'slider') {
-            if (actor.visible && this._paintsOwnBackground(actor))
+            if (actor.visible)
                 found.push(actor);
             return found;
         }

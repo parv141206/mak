@@ -194,6 +194,53 @@ This disables the extension, cleans up schema files, deletes `~/.local/bin/mak-a
 
 ---
 
+## Login Screen (SDDM)
+
+Mak includes a macOS-style login screen for SDDM (Qt 6): your wallpaper, heavily blurred and dimmed; the date above a large rounded clock; and your avatar (or initials), name and a glass password pill at the bottom. Below those sit Sleep / Restart / Shut Down and a session picker.
+
+![Mak login screen](login/sddm/mak/preview.png)
+
+```bash
+sudo bash scripts/install-login.sh     # install + activate (safe to re-run)
+sudo bash scripts/uninstall-login.sh   # switch back to your previous SDDM theme (add --purge to delete the files)
+```
+
+The installer first runs a headless check of the theme. If that passes, it copies the theme to `/usr/share/sddm/themes/mak` and creates `/var/lib/mak-login`, owned by you. It then copies your current GNOME wallpaper there and activates the theme through `/etc/sddm.conf.d/zzz-mak.conf`. If `/etc/sddm.conf` sets a theme itself, that line is commented out, because it would otherwise win. A backup is kept at `/etc/sddm.conf.mak-backup` and the uninstaller restores the line.
+
+**Customising without root:** edit `~/.config/mak/login.conf` (created on first run) and apply it with `mak-login-sync`:
+
+```ini
+Background=wallpaper        # wallpaper (current GNOME one) | default | /path/to/image | file:// URI
+BlurRadius=100              # 0..256
+Dim=0.25                    # 0..1
+Style=tahoe                 # tahoe | goldengate | mojave
+Appearance=dark             # dark | light
+Accent=#0a84ff
+FontFamily=SF Pro Display, Inter, Cantarell
+ClockFontFamily=SF Pro Rounded
+ClockFormat=12h             # 12h | 24h
+ShowSeconds=false
+DateFormat=dddd, d MMMM     # Qt date format
+Locale=                     # e.g. en_GB (empty = system)
+ClockSize=150
+ClockWeight=semibold        # thin … black, or 100..900
+ClockPosition=top           # top | center
+Greeting=
+AvatarSize=88
+PasswordPlaceholder=Enter Password
+HintText=
+ShowSessionPicker=true
+ShowPowerButtons=true
+ShowUserSwitcher=true
+ShowKeyboardLayout=true
+```
+
+All the keys are documented in [`login/sddm/mak/theme.conf`](login/sddm/mak/theme.conf). You can preview the theme at any time with `sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/mak`.
+
+**Keyboard:** the password field is focused at start. Enter logs in, Esc clears the field, and Tab moves through the session picker, Switch User and the power buttons; Enter or Space presses the focused one. In the session menu and the user list, use the arrow keys, then Enter.
+
+---
+
 ## License
 
 Distributed under the **GPL-3.0 License**. See [LICENSE](LICENSE) for details.

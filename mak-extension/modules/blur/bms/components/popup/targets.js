@@ -1,8 +1,8 @@
 const POPUP_STYLE_CLASSES = ['popup-menu', 'quick-toggle-menu-container', 'candidate-popup-boxpointer'];
 const POPUP_TARGET_STYLE_CLASSES = ['popup-menu-content', 'quick-settings', 'quick-toggle-menu', 'notification-banner', 'candidate-popup-content','screenshot-ui-panel'];
-const POPUP_CHILD_STYLE_CLASSES = ['osd-window', 'resize-popup', 'switcher-list', 'workspace-switcher', 'modal-dialog', 'run-dialog'];
+const POPUP_CHILD_STYLE_CLASSES = ['resize-popup', 'workspace-switcher', 'modal-dialog', 'run-dialog'];
 const POPUP_TARGET_STYLE_CLASSES_OSK = ['bms-keyboard-surface']
-const POPUP_DESCENDANT_TARGET_STYLE_CLASSES = ['switcher-list'];
+const POPUP_DESCENDANT_TARGET_STYLE_CLASSES = [];
 
 export const POPUP_BACKGROUND_STYLES = ['bms-popup-background-transparent', 'bms-popup-background-light', 'bms-popup-background-dark'];
 export const POPUP_SURFACE_STYLES = POPUP_BACKGROUND_STYLES.map(

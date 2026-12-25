@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.mak-notes-header { spacing: 6px; padding-bottom: 6px; }
+.mak-notes-title { font-weight: 700; font-size: 15px; }
+.mak-notes-entry,
+.mak-notes-entry:focus,
+.mak-notes-entry:hover {
+	background-color: transparent;
+	border: 0;
+	box-shadow: none;
+	padding: 0;
+	font-size: 15px;
+	line-height: 1.35em;
+}

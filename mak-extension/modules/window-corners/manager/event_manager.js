@@ -1,3 +1,4 @@
+import GLib from 'gi://GLib';
 /**
  * @file Manages connections between gnome shell events and the rounded corners
  * effect. See {@link enableEffect} for more information.
@@ -29,6 +30,25 @@ export function enableEffect() {
     // Add the effect to new windows when they are opened.
     connect(global.display, 'window-created', (_, win) => {
         const actor = win.get_compositor_private();
+        // A popup (e.g. Chromium's omnibox suggestions) can change its parent's geometry:
+        // refresh the parent's corners when it opens and again when it closes.
+        const parent = win?.get_transient_for?.();
+        const parentActor = parent?.get_compositor_private?.();
+        if (parentActor && hasMetaWindow(parentActor)) {
+            // Hold the Meta.Window, not the actor: the parent may close (and its actor be
+            // disposed) before the timeout fires.
+            const refresh = () => {
+                const actor = parent.get_compositor_private?.();
+                if (actor && actor.metaWindow === parent)
+                    handlers.onSizeChanged(actor);
+                return GLib.SOURCE_REMOVE;
+            };
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, refresh);
+            const unmanagedId = win.connect('unmanaged', () => {
+                win.disconnect(unmanagedId);
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 60, refresh);
+            });
+        }
         // If wm_class_instance of Meta.Window is null, wait for it to be
         // set before applying the effect.
         if (win?.wmClass === null) {
@@ -124,29 +144,33 @@ function applyEffectTo(actor) {
         });
         return;
     }
-    const texture = actor.get_texture();
-    if (!texture) {
-        return;
-    }
+    const texture = typeof actor.get_texture === 'function' ? actor.get_texture() : null;
     // Window resized.
     //
-    // The signal has to be connected both to the actor and the texture. Why is
-    // that? I have no idea. But without that, weird bugs can happen. For
-    // example, when using Dash to Dock, all opened windows will be invisible
-    // *unless they are pinned in the dock*. So yeah, GNOME is magic.
+    // The signal has to be connected both to the actor and the texture if available.
     connect(actor, 'notify::size', () => {
         if (actor.metaWindow) {
             handlers.onSizeChanged(actor);
         }
     });
-    connect(texture, 'size-changed', () => {
+    if (texture) {
+        connect(texture, 'size-changed', () => {
+            if (actor.metaWindow) {
+                handlers.onSizeChanged(actor);
+            }
+        });
+    }
+    // Get notified about fullscreen explicitly, since a window must not change in
+    // size to go fullscreen
+    connect(actor.metaWindow, 'notify::fullscreen', () => {
         if (actor.metaWindow) {
             handlers.onSizeChanged(actor);
         }
     });
-    // Get notified about fullscreen explicitly, since a window must not change in
-    // size to go fullscreen
-    connect(actor.metaWindow, 'notify::fullscreen', () => {
+    // The frame can change without the buffer changing size: Chromium moves its window
+    // geometry while the omnibox popup is open. Without this the effect keeps the old
+    // bounds and the top corners fall outside them (square corners while typing).
+    connect(actor.metaWindow, 'size-changed', () => {
         if (actor.metaWindow) {
             handlers.onSizeChanged(actor);
         }

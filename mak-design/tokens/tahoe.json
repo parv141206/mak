@@ -1,0 +1,1170 @@
+{
+  "version": "tahoe",
+  "macos": "26",
+  "_kit_note": "Apple macOS 26 UI Kit (Sketch). Controls/windows are drawn in LIGHT appearance only; dark values exist only for swatches (system/label/fill colours), Liquid Glass Dark styles, toolbar button glass, notifications, menu bar (On Darker Background), dock. All other *_dark keys are null. Sketch shadow blur values are given 1:1 as CSS blur (Sketch blurRadius ~= CSS blur radius). 'blend=' names: plus-darker/plus-lighter are Core Graphics modes with no CSS equivalent (see tahoe_notes.md). All corners in the kit use style=1 (smooth/squircle continuous corners) unless noted.",
+  "font": {
+    "family": "SF Pro",
+    "body_size": 13,
+    "body_weight": 400,
+    "title_size": 13,
+    "title_weight": 700,
+    "small_size": 11,
+    "headline_weight": 700,
+    "letter_spacing_body": 0,
+    "control_label_weight": 510,
+    "line_height_body": 16,
+    "_src": "layerTextStyles: '06 Body/Default' SFPro-Regular 13/16, '05 Headline/Default' SFPro-Bold 13/16, '08 Subheadline' 11/14. Controls, sidebar rows, menus, text fields use SFPro-Medium (weight ~510) in every component symbol; menus use kerning -0.2. Titlebar title SFPro-Bold 13, toolbar-window title SFPro-Bold 15.",
+    "scale": {
+      "large_title": [
+        26,
+        32
+      ],
+      "title1": [
+        22,
+        26
+      ],
+      "title2": [
+        17,
+        22
+      ],
+      "title3": [
+        15,
+        20
+      ],
+      "headline": [
+        13,
+        16,
+        "Bold"
+      ],
+      "body": [
+        13,
+        16
+      ],
+      "callout": [
+        12,
+        15
+      ],
+      "subheadline": [
+        11,
+        14
+      ],
+      "footnote": [
+        10,
+        13
+      ],
+      "caption1": [
+        10,
+        13
+      ],
+      "caption2": [
+        10,
+        13
+      ]
+    }
+  },
+  "colors": {
+    "light": {
+      "accent_blue": "#0088ff",
+      "red": "#ff383c",
+      "orange": "#ff8d28",
+      "yellow": "#ffcc00",
+      "green": "#34c759",
+      "mint": "#00c8b3",
+      "teal": "#00c3d0",
+      "cyan": "#00c0e8",
+      "blue": "#0088ff",
+      "indigo": "#6155f5",
+      "purple": "#cb30e0",
+      "pink": "#ff2d55",
+      "brown": "#ac7f5e",
+      "gray": "#8e8e93",
+      "label": "rgba(0,0,0,0.85)",
+      "secondary_label": "rgba(0,0,0,0.5)",
+      "tertiary_label": "rgba(0,0,0,0.25)",
+      "quaternary_label": "rgba(0,0,0,0.1)",
+      "separator": "rgba(60,60,67,0.29)",
+      "grid": null,
+      "control_bg": "#ffffff",
+      "control_fill": "rgba(0,0,0,0.05)",
+      "secondary_fill": "rgba(0,0,0,0.08)",
+      "tertiary_fill": "rgba(0,0,0,0.05)",
+      "window_bg": "#ffffff",
+      "content_bg": "#ffffff",
+      "under_page_bg": null,
+      "alternating_row": null,
+      "selected_content_bg": null,
+      "unemphasized_selected_bg": "rgba(0,0,0,0.055)",
+      "focus_ring": "rgba(0,136,255,0.25)",
+      "link": null,
+      "placeholder": "#727272",
+      "_src": "sharedSwatches 'System Colors/Light/*', 'Label Colors/Light/*', 'Fills/Light/*', 'Separator/Light', 'Grays/Light/Grey'. control_fill = layerStyle 'Content Area/01 - Bordered Neutral/Off, 01 - Idle'. window_bg = Windows/* symbol fill. unemphasized_selected_bg = sidebar selection rgba(0,0,0,0.11) at layer opacity 0.5. focus_ring = 'Global/Focus Ring' (3.5px outer, plus 1px rgba(0,136,255,0.15)). placeholder = 'Label Colors/Light Vibrant (use plus darker)/2 Secondary' (#727272, plus-darker) as used by search placeholder. Menu/form separators differ: menu #e6e6e6 plus-darker, form rgba(0,0,0,0.05)."
+    },
+    "dark": {
+      "accent_blue": "#0091ff",
+      "red": "#ff4245",
+      "orange": "#ff9230",
+      "yellow": "#ffd600",
+      "green": "#30d158",
+      "mint": "#00dac3",
+      "teal": "#00d2e0",
+      "cyan": "#3cd3fe",
+      "blue": "#0091ff",
+      "indigo": "#6d7cff",
+      "purple": "#db34f2",
+      "pink": "#ff375f",
+      "brown": "#b78a66",
+      "gray": "#98989d",
+      "label": "#ffffff",
+      "secondary_label": "rgba(255,255,255,0.55)",
+      "tertiary_label": "rgba(255,255,255,0.25)",
+      "quaternary_label": "rgba(255,255,255,0.1)",
+      "separator": null,
+      "grid": null,
+      "control_bg": null,
+      "control_fill": null,
+      "secondary_fill": "rgba(255,255,255,0.08)",
+      "tertiary_fill": "rgba(255,255,255,0.05)",
+      "window_bg": null,
+      "content_bg": null,
+      "under_page_bg": null,
+      "alternating_row": null,
+      "selected_content_bg": null,
+      "unemphasized_selected_bg": null,
+      "focus_ring": null,
+      "link": null,
+      "placeholder": "#8a8a8a",
+      "_src": "sharedSwatches 'System Colors/Dark/*', 'Label Colors/Dark/*', 'Fills/Dark/*', 'Grays/Dark/Grey'. accent_blue dark = System Colors/Dark/8 Blue (kit accent swatch is light-only #0088ff). placeholder = 'Label Colors/Dark Vibrant (use plus lighter)/2 Secondary'. No dark window/control colours in kit."
+    },
+    "vibrant": {
+      "light_plus_darker": {
+        "label": "#1a1a1a",
+        "secondary_label": "#727272",
+        "tertiary_label": "#bfbfbf",
+        "quaternary_label": "#d9d9d9",
+        "quinary_label": "#e6e6e6",
+        "fill_primary": "#d9d9d9",
+        "fill_secondary": "#e6e6e6",
+        "fill_tertiary": "#f2f2f2",
+        "blue": "#0078f0",
+        "red": "#f52f32"
+      },
+      "dark_plus_lighter": {
+        "label": "#f5f5f5",
+        "secondary_label": "#8a8a8a",
+        "tertiary_label": "#404040",
+        "quaternary_label": "#262626",
+        "quinary_label": "#111111",
+        "fill_primary": "#242424",
+        "fill_secondary": "#141414",
+        "fill_tertiary": "#0d0d0d",
+        "blue": "#0a99ff",
+        "red": "#ff4747"
+      },
+      "_src": "sharedSwatches '* Vibrant (use plus darker/lighter)'. These opaque greys are what text/glyphs ON GLASS use, composited with plus-darker (light) / plus-lighter (dark)."
+    }
+  },
+  "materials": {
+    "light": {
+      "glass_regular": {
+        "fill": [
+          "rgba(255,255,255,0.7) blend=lighten",
+          "#fafafa blend=darken"
+        ],
+        "border": null,
+        "highlight": [
+          "inset 0 0 8px 1px rgba(0,0,0,0.2) blend=overlay",
+          "inset -1px -1px 2px #1a1a1a blend=plus-lighter",
+          "inset 1px 1px 2px #1a1a1a blend=plus-lighter",
+          "inset 2px 2px 0.25px -1.5px rgba(255,255,255,0.7)"
+        ],
+        "shadow": "0 8px 40px rgba(0,0,0,0.12), 0 0 2px rgba(0,0,0,0.1)",
+        "blur_radius": 10,
+        "saturation": 1.7,
+        "glass": {
+          "distortion": 0.4,
+          "depth": 0.8
+        },
+        "corner_radius": 20,
+        "_src": "layerStyle 'Liquid Glass/Light/Regular - Medium'"
+      },
+      "glass_clear": null,
+      "glass_small": {
+        "fill": [
+          "rgba(255,255,255,0.4) blend=lighten",
+          "#fafafa blend=darken"
+        ],
+        "border": null,
+        "highlight": [
+          "inset 0 0 1px 1px rgba(0,0,0,0.2) blend=overlay",
+          "inset -2px -2px 0.25px -2px #4c4c4c blend=color-dodge",
+          "inset 2px 2px 0.25px -2px #4c4c4c blend=color-dodge",
+          "inset 2px 2px 0.25px -2px rgba(255,255,255,0.7)"
+        ],
+        "shadow": "0 8px 40px rgba(0,0,0,0.12)",
+        "blur_radius": 6,
+        "saturation": 1.4,
+        "glass": {
+          "distortion": 0.4,
+          "depth": 0.8
+        },
+        "corner_radius": "capsule (1000)",
+        "_src": "layerStyle 'Liquid Glass/Light/Regular - Small' (toolbar button bg, search field, dock)"
+      },
+      "glass_large": {
+        "fill": [
+          "rgba(255,255,255,0.7) blend=lighten",
+          "#fafafa blend=darken"
+        ],
+        "border": null,
+        "highlight": [
+          "inset 0 0 8px 1px rgba(0,0,0,0.2) blend=plus-lighter",
+          "inset -1px -1px 2px #1a1a1a blend=plus-lighter",
+          "inset 1px 1px 2px #1a1a1a blend=plus-lighter",
+          "inset 2px 2px 0.25px -1.5px rgba(255,255,255,0.7)"
+        ],
+        "shadow": "0 8px 40px rgba(0,0,0,0.12), 0 0 2px rgba(0,0,0,0.1)",
+        "blur_radius": 15,
+        "saturation": 1.4,
+        "glass": {
+          "distortion": 0.4,
+          "depth": 0.8
+        },
+        "corner_radius": 20,
+        "_src": "layerStyle 'Liquid Glass/Light/Regular - Large' (used by floating sidebar)"
+      },
+      "glass_small_tinted": {
+        "fill": [
+          "rgba(255,255,255,0.4) blend=lighten",
+          "#fafafa blend=darken",
+          "tint layer: accent (#0091ff) blend=plus-darker"
+        ],
+        "extra_specular": "inset 2px 2px 0.25px -2px #ffffff at 45% opacity",
+        "blur_radius": 6,
+        "saturation": 0,
+        "_src": "Materials page 'Light - Small UI (Tinted)'"
+      },
+      "sidebar": {
+        "fill": [
+          "rgba(255,255,255,0.7) blend=lighten",
+          "#fafafa blend=darken"
+        ],
+        "border": null,
+        "highlight": [
+          "inset 0 0 8px 1px rgba(0,0,0,0.2) blend=plus-lighter",
+          "inset -1px -1px 2px #1a1a1a blend=plus-lighter",
+          "inset 1px 1px 2px #1a1a1a blend=plus-lighter",
+          "inset 2px 2px 0.25px -1.5px rgba(255,255,255,0.7)"
+        ],
+        "shadow": "0 8px 40px rgba(0,0,0,0.12), 0 0 2px rgba(0,0,0,0.1)",
+        "blur_radius": 15,
+        "saturation": 1.4,
+        "glass": {
+          "distortion": 0.4,
+          "depth": 0.8
+        },
+        "corner_radius": 20,
+        "_src": "layerStyle 'Liquid Glass/Light/Regular - Large' (used by floating sidebar)"
+      },
+      "menu": {
+        "fill": [
+          "rgba(255,255,255,0.7) blend=lighten",
+          "#fafafa blend=darken"
+        ],
+        "border": null,
+        "highlight": [
+          "inset 0 0 8px 1px rgba(0,0,0,0.2) blend=overlay",
+          "inset -1px -1px 2px #1a1a1a blend=plus-lighter",
+          "inset 1px 1px 2px #1a1a1a blend=plus-lighter",
+          "inset 2px 2px 0.25px -1.5px rgba(255,255,255,0.7)"
+        ],
+        "shadow": "0 0 25px rgba(0,0,0,0.16), 0 0 2px rgba(0,0,0,0.1)",
+        "blur_radius": 10,
+        "saturation": 1.7,
+        "corner_radius": 13,
+        "_src": "layerStyle 'Liquid Glass/Regular/Medium' on Menus/Examples/13pt 'Menu' group"
+      },
+      "popover": {
+        "fill": [
+          "rgba(255,255,255,0.7) blend=lighten",
+          "#fafafa blend=darken"
+        ],
+        "border": null,
+        "highlight": [
+          "inset 0 0 8px 1px rgba(0,0,0,0.2) blend=overlay",
+          "inset -1px -1px 2px #1a1a1a blend=plus-lighter",
+          "inset 1px 1px 2px #1a1a1a blend=plus-lighter",
+          "inset 2px 2px 0.25px -1.5px rgba(255,255,255,0.7)"
+        ],
+        "shadow": "0 4px 20px rgba(0,0,0,0.25), 0 0 2px rgba(0,0,0,0.7)",
+        "blur_radius": 10,
+        "saturation": 1.7,
+        "corner_radius": 20,
+        "_src": "Popover/* shapeGroup, layerStyle Liquid Glass/Regular/Medium"
+      },
+      "hud": null,
+      "titlebar": {
+        "fill": "transparent (window #ffffff shows through; toolbar items float as glass capsules)",
+        "border": null,
+        "highlight": null,
+        "shadow": null,
+        "blur_radius": null,
+        "_src": "Windows/Toolbar: no titlebar background layer exists"
+      },
+      "scroll_edge": {
+        "fill": "window bg colour (#ffffff) with gradient mask #fff@0 -> transparent@80%",
+        "border": null,
+        "highlight": null,
+        "shadow": null,
+        "blur_radius": [
+          1.5,
+          3,
+          9
+        ],
+        "height": 90,
+        "_src": "Kit 'Scroll Edge Effect/Progressive Blur and Color Fade/Vertical' (3 stacked background blurs 1.5/3/9 masked to 300/200/100px fades + colour fade); instance 'Content Fade' 744x90 at top of content pane"
+      }
+    },
+    "dark": {
+      "glass_regular": {
+        "fill": [
+          "rgba(0,0,0,0.4) blend=darken",
+          "#121212 blend=lighten"
+        ],
+        "border": null,
+        "highlight": [
+          "inset 0 0 8px rgba(0,0,0,0.1) blend=overlay",
+          "inset -1.5px -1.5px 0.25px -1.25px #4c4c4c blend=plus-lighter",
+          "inset -1.5px -1.5px 0.25px #1a1a1a blend=color-dodge",
+          "inset 1.5px 1.5px 0.25px -1.25px #4c4c4c blend=plus-lighter",
+          "inset 1px 1px 0.25px #1a1a1a blend=color-dodge"
+        ],
+        "shadow": "0 8px 40px rgba(0,0,0,0.12), 0 0 2px rgba(0,0,0,0.1)",
+        "blur_radius": 8,
+        "saturation": 1.3,
+        "glass": {
+          "distortion": 0.4,
+          "depth": 0.8
+        },
+        "corner_radius": 20,
+        "_src": "layerStyle 'Liquid Glass/Dark/Regular - Medium'"
+      },
+      "glass_clear": null,
+      "glass_small": {
+        "fill": [
+          "rgba(0,0,0,0.4) blend=darken",
+          "#1a1a1a blend=lighten"
+        ],
+        "border": null,
+        "highlight": [
+          "inset 0 0 1px 1px rgba(0,0,0,0.1) blend=overlay",
+          "inset -2px -2px 0.25px -2px #4c4c4c blend=plus-lighter",
+          "inset -1px -1px 0.25px -0.25px #262626 blend=color-dodge",
+          "inset 2px 2px 0.25px -2px #4c4c4c blend=plus-lighter",
+          "inset 1px 1px 0.25px -0.25px #262626 blend=color-dodge"
+        ],
+        "shadow": "0 8px 40px rgba(0,0,0,0.12)",
+        "blur_radius": 6,
+        "saturation": 1.7,
+        "glass": {
+          "distortion": 0.4,
+          "depth": 0.8
+        },
+        "corner_radius": "capsule (1000)",
+        "_src": "layerStyle 'Liquid Glass/Dark/Regular - Small'; shadow from 'Toolbars/Dark/Button Background' inner group"
+      },
+      "glass_large": {
+        "fill": [
+          "rgba(0,0,0,0.4) blend=darken",
+          "#1a1a1a blend=lighten"
+        ],
+        "border": null,
+        "highlight": [
+          "inset 0 0 8px rgba(0,0,0,0.1) blend=overlay",
+          "inset -1.5px -1.5px 0.25px -1.25px #4c4c4c blend=plus-lighter",
+          "inset -1.5px -1.5px 0.25px #1a1a1a blend=color-dodge",
+          "inset 1.5px 1.5px 0.25px -1.25px #4c4c4c blend=plus-lighter",
+          "inset 1px 1px 0.25px #1a1a1a blend=color-dodge"
+        ],
+        "shadow": "0 8px 40px rgba(0,0,0,0.12), 0 0 2px rgba(0,0,0,0.1)",
+        "blur_radius": 16,
+        "saturation": 1.4,
+        "glass": {
+          "distortion": 0.4,
+          "depth": 0.8
+        },
+        "corner_radius": 20,
+        "_src": "layerStyle 'Liquid Glass/Dark/Regular - Large'"
+      },
+      "glass_small_tinted": {
+        "fill": [
+          "rgba(255,255,255,0.7) blend=lighten",
+          "#fafafa blend=darken",
+          "tint layer accent #0091ff blend=plus-darker"
+        ],
+        "blur_radius": 6,
+        "saturation": 0,
+        "_src": "layerStyle 'Liquid Glass/Dark/Regular - Small - Tinted'"
+      },
+      "sidebar": {
+        "fill": [
+          "rgba(0,0,0,0.4) blend=darken",
+          "#1a1a1a blend=lighten"
+        ],
+        "border": null,
+        "highlight": [
+          "inset 0 0 8px rgba(0,0,0,0.1) blend=overlay",
+          "inset -1.5px -1.5px 0.25px -1.25px #4c4c4c blend=plus-lighter",
+          "inset -1.5px -1.5px 0.25px #1a1a1a blend=color-dodge",
+          "inset 1.5px 1.5px 0.25px -1.25px #4c4c4c blend=plus-lighter",
+          "inset 1px 1px 0.25px #1a1a1a blend=color-dodge"
+        ],
+        "shadow": "0 8px 40px rgba(0,0,0,0.12), 0 0 2px rgba(0,0,0,0.1)",
+        "blur_radius": 16,
+        "saturation": 1.4,
+        "glass": {
+          "distortion": 0.4,
+          "depth": 0.8
+        },
+        "corner_radius": 20,
+        "_src": "layerStyle 'Liquid Glass/Dark/Regular - Large'"
+      },
+      "menu": null,
+      "popover": null,
+      "hud": null,
+      "titlebar": null,
+      "scroll_edge": null,
+      "_src": "menu/popover use 'Liquid Glass/Regular/Medium' which has no dark twin; the closest dark style is glass_regular (Dark/Regular - Medium)."
+    }
+  },
+  "window": {
+    "corner_radius": 26,
+    "corner_radius_titlebar_only": 14,
+    "corner_radius_compact_toolbar": 20,
+    "corner_radius_utility_panel": 15,
+    "corner_radius_sheet_dialog": 20,
+    "shadow_active": "0 18px 60px rgba(0,0,0,0.3), 0 0 1px rgba(0,0,0,0.7)",
+    "shadow_inactive": null,
+    "shadow_alt_large": "0 36px 120px rgba(0,0,0,0.3), 0 0 1px rgba(0,0,0,0.7)",
+    "shadow_utility_panel": "0 5px 20px rgba(0,0,0,0.3)",
+    "border_light": "0 0 1px rgba(0,0,0,0.7) (outline drawn as a 1px-blur shadow, no stroke)",
+    "border_dark": null,
+    "bg_active_light": "#ffffff",
+    "bg_active_dark": null,
+    "bg_inactive_light": null,
+    "bg_inactive_dark": null,
+    "_src": "symbol corners: Windows/Toolbar 26, Windows/Toolbar (No Nav) 26, Windows/Monobar 20, Windows/Titlebar 14, Windows/Toolbar + Titlebar 14, Windows/Utility Panel 15, Dialogs Save Dialog 20. shadow_alt_large is on 'Toolbar (No Nav)' only (purpose not labelled)."
+  },
+  "titlebar": {
+    "height_titlebar_only": 32,
+    "height_toolbar": 52,
+    "height_toolbar_compact": 40,
+    "height_titlebar_plus_toolbar": 76,
+    "height_utility_panel": 26,
+    "height_utility_with_tabs": 59,
+    "title_size": 13,
+    "title_weight": 700,
+    "title_size_toolbar": 15,
+    "title_color_light": "#4c4c4c (plus-darker)",
+    "subtitle": {
+      "size": 11,
+      "weight": 510,
+      "color": "#999999"
+    },
+    "traffic_lights": {
+      "diameter": 14,
+      "spacing": 9,
+      "pitch": 23,
+      "left_inset": 9,
+      "top_inset": 9,
+      "left_inset_toolbar_with_sidebar": 17,
+      "top_inset_toolbar_with_sidebar": 17,
+      "left_inset_compact": 13,
+      "top_inset_compact": 13,
+      "centered": true,
+      "close": "#ff736a",
+      "minimize": "#ffcc00",
+      "zoom": "#19c332",
+      "inactive_fill_light": "rgba(0,0,0,0.15)",
+      "inactive_fill_dark": null,
+      "border": "inset 0 0 0 0.5px rgba(0,0,0,0.1) blend=plus-darker (inactive: rgba(0,0,0,0.06))",
+      "glyph_color": null,
+      "utility": {
+        "diameter": 10,
+        "pitch": 17,
+        "left_inset": 8,
+        "top_inset": 8
+      },
+      "_src": "'Title Bar and Toolbar/Window/Stoplights - Standard/Key|Inactive' 62x16, ovals at x=1,24,47. Insets measured in Windows/Titlebar (centre 16,16 in 32px bar), Windows/Toolbar (inside floating sidebar: window x/y 17, centre y 24), Windows/Monobar (13, centre y 20 in 40px bar)."
+    }
+  },
+  "toolbar": {
+    "button_height": 36,
+    "button_height_compact": 24,
+    "button_min_width": 36,
+    "button_radius": "capsule",
+    "group_style": "glass capsule groups",
+    "group_padding": 4,
+    "group_bg_light": "Liquid Glass/Light/Regular - Small (see materials.light.glass_small)",
+    "group_bg_dark": "Liquid Glass/Dark/Regular - Small (materials.dark.glass_small)",
+    "group_border_light": null,
+    "group_border_dark": null,
+    "icon_size": 28,
+    "icon_glyph_pt": 13,
+    "icon_glyph_weight": 510,
+    "icon_size_compact": 20,
+    "icon_glyph_pt_compact": 10,
+    "icon_color_light": "#1a1a1a (plus-darker)",
+    "icon_disabled_light": "#bfbfbf",
+    "icon_selected_bg_light": "#e6e6e6 plus-darker, radius 14 (XL) / 12 (compact)",
+    "item_spacing": 8,
+    "icon_pitch_in_group": 32,
+    "group_separator": "1x16 #f2f2f2 plus-darker",
+    "search_field": {
+      "height": 36,
+      "radius": "capsule",
+      "width": 159,
+      "height_compact": 24,
+      "width_compact": 149,
+      "icon": "magnifyingglass 13pt Medium #727272 at x=10",
+      "text_x": 32
+    },
+    "_src": "Toolbar/XL/* and Toolbar/Medium/* symbols; Windows/Toolbar spacing (groups 8px apart, content inset 8 from top/right). XL = default 52px toolbar, Medium = compact/monobar."
+  },
+  "sidebar": {
+    "style": "floating_inset",
+    "inset": 8,
+    "corner_radius": 17,
+    "corner_radius_alt": [
+      18,
+      20
+    ],
+    "width_default": 240,
+    "pane_width": 256,
+    "row_height": {
+      "small": 24,
+      "medium": 32,
+      "large": 40
+    },
+    "header_height": {
+      "small": 34,
+      "medium": 39,
+      "large": 43
+    },
+    "row_radius": 8,
+    "row_inset_h": 10,
+    "content_inset_h": 16,
+    "section_header_size": 11,
+    "section_header_size_large": 13,
+    "section_header_weight": 700,
+    "section_header_color": "rgba(0,0,0,0.5)",
+    "row_font": {
+      "small": [
+        11,
+        510
+      ],
+      "medium": [
+        13,
+        510
+      ],
+      "large": [
+        15,
+        510
+      ]
+    },
+    "icon_size": {
+      "small": 18,
+      "medium": 22,
+      "large": 24
+    },
+    "icon_tinted": false,
+    "icon_tinted_when_selected": true,
+    "selection_light": "rgba(0,0,0,0.055)",
+    "selection_dark": null,
+    "bg_light": "Liquid Glass/Light/Regular - Large",
+    "bg_dark": "Liquid Glass/Dark/Regular - Large",
+    "border_light": null,
+    "border_dark": null,
+    "_src": "Windows/Toolbar 'Left Pane/Stack' 240x584 at (8,8), corners 17; Sidebar/Examples/* corners 18; style default 20. Selection rect 'Background' 220xH at x=10, rgba(0,0,0,0.11) op 0.5. Icon default label colour; selected row icon accent #0088ff. Traffic lights + sidebar toggle live INSIDE the sidebar ('Sidebar/Window Controls')."
+  },
+  "buttons": {
+    "height": {
+      "mini": 16,
+      "small": 20,
+      "regular": 24,
+      "large": 28,
+      "xlarge": 36
+    },
+    "radius": {
+      "mini": 4,
+      "small": 5,
+      "regular": 6,
+      "large": 14,
+      "xlarge": 18
+    },
+    "padding_h": {
+      "mini": 7,
+      "small": 10,
+      "regular": 16,
+      "large": 16,
+      "xlarge": 16
+    },
+    "font_size": {
+      "mini": 10,
+      "small": 11,
+      "regular": 13,
+      "large": 13,
+      "xlarge": 13
+    },
+    "font_weight": 510,
+    "bordered_bg_light": "rgba(0,0,0,0.05)",
+    "bordered_bg_dark": null,
+    "bordered_border_light": null,
+    "bordered_border_dark": null,
+    "bordered_fg_light": "#1a1a1a (plus-darker)",
+    "prominent_bg": "#0088ff",
+    "prominent_fg": "#ffffff",
+    "destructive_bg": "rgba(255,56,60,0.25)",
+    "destructive_fg": "#ff383c",
+    "secondary_bg": "rgba(0,136,255,0.1) plus-darker",
+    "secondary_fg": "#0078f0",
+    "shadow": null,
+    "pressed_overlay": "rgba(0,0,0,0.15)",
+    "on_state_bg": "rgba(0,0,0,0.13)",
+    "disabled": "fill rgba(0,0,0,0.04); colored variants at 50% opacity",
+    "inactive_window_prominent_bg": "rgba(0,0,0,0.08)",
+    "_src": "Push Button/Content Area/{Neutral,Bordered Default,Bordered Destructive,Bordered Secondary}/<size>; padding from label x in symbols (small varies 10-16). Prominent fill = stack [accent50% plus-darker, accent50%, accent color-blend] renders #0088fe. Large/XL are capsules."
+  },
+  "text_field": {
+    "height": {
+      "mini": 16,
+      "small": 20,
+      "regular": 24,
+      "large": 28,
+      "xlarge": 36
+    },
+    "radius": {
+      "mini": 4,
+      "small": 5,
+      "regular": 6,
+      "large": 7,
+      "xlarge": 9
+    },
+    "bg_light": "#ffffff",
+    "bg_dark": null,
+    "border_light": "1px outside rgba(0,0,0,0.08) plus-darker",
+    "border_dark": null,
+    "focus_ring_width": 3.5,
+    "focus_ring_offset": 0,
+    "focus_ring": "3.5px outside rgba(0,122,255,0.25) + 1px outside rgba(0,122,255,0.15), both plus-darker",
+    "padding_h": {
+      "mini": 6,
+      "small": 6,
+      "regular": 8,
+      "large": 8,
+      "xlarge": 10
+    },
+    "caret": "2px wide accent, radius 2.5",
+    "over_glass_bg": "rgba(255,255,255,0.1) plus-lighter, shadow 0 0 6px rgba(0,0,0,0.03), no border",
+    "_src": "Text Field/Content Area/<size>/*, layerStyles 'Content Area/Input Fields/*', 'Over-Glass/Input Fields/*'"
+  },
+  "search_field": {
+    "height": {
+      "mini": 16,
+      "small": 20,
+      "regular": 24,
+      "large": 28,
+      "xlarge": 36
+    },
+    "radius": "capsule",
+    "bg_light": "#ffffff",
+    "bg_dark": null,
+    "border_light": "1px outside rgba(0,0,0,0.08)",
+    "icon_size": 13,
+    "icon_font": "SF Pro Rounded Medium 13 (11 mini)",
+    "text_x": {
+      "mini": 26,
+      "small": 30,
+      "regular": 32,
+      "large": 32,
+      "xlarge": 34
+    },
+    "_src": "Search Field/Content Area/<size>/Placeholder"
+  },
+  "segmented": {
+    "height": {
+      "mini": 16,
+      "small": 20,
+      "regular": 24,
+      "large": 28,
+      "xlarge": 36
+    },
+    "radius": {
+      "mini": 4,
+      "small": 5,
+      "regular": 6,
+      "large": 14,
+      "xlarge": 18
+    },
+    "selected_bg_light": "#0088ff (fg #ffffff)",
+    "selected_bg_dark": null,
+    "selected_bg_inactive_window": "rgba(0,0,0,0.13)",
+    "track_bg_light": "rgba(0,0,0,0.05)",
+    "track_bg_dark": null,
+    "selected_shadow": null,
+    "inner_padding": 0,
+    "segment_width_trio": {
+      "mini": 23,
+      "small": 26,
+      "regular": 30,
+      "large": 34,
+      "xlarge": 38
+    },
+    "separator": "1px #e6e6e6 plus-darker, height 10/12/14/18/20",
+    "toolbar_variant": "glass capsule; selected item = #e6e6e6 plus-darker rounded square (r14) inset 4px",
+    "_src": "Segmented Controls/Content Area/Trio/Active, <size>; Segmented Controls/_/Buttons/Content Area/Active|Inactive, 3 Md/On"
+  },
+  "popup_button": {
+    "height": {
+      "mini": 16,
+      "small": 20,
+      "regular": 24,
+      "large": 28,
+      "xlarge": 36
+    },
+    "radius": {
+      "mini": 4,
+      "small": 5,
+      "regular": 6,
+      "large": 14,
+      "xlarge": 18
+    },
+    "bg_light": "rgba(0,0,0,0.05) plus-darker",
+    "chevron_style": "inline chevron.up.chevron.down glyph (U+10018F) SF Pro Semibold 13 (10/11 mini/small), label colour, right-aligned in a square cell = height; no accent box",
+    "pulldown_chevron": "chevron.down Bold 10",
+    "padding_h": {
+      "mini": 7,
+      "small": 10,
+      "regular": 12,
+      "large": 14,
+      "xlarge": 18
+    },
+    "_src": "Pop-up Button/Content Area/<size>/1 - Idle"
+  },
+  "switch": {
+    "track_width": {
+      "mini": 36,
+      "small": 44,
+      "regular": 54,
+      "large": 64,
+      "xlarge": 80
+    },
+    "track_height": {
+      "mini": 16,
+      "small": 20,
+      "regular": 24,
+      "large": 28,
+      "xlarge": 36
+    },
+    "knob_size": {
+      "mini": [
+        21,
+        13
+      ],
+      "small": [
+        26,
+        16
+      ],
+      "regular": [
+        32,
+        20
+      ],
+      "large": [
+        38,
+        24
+      ],
+      "xlarge": [
+        47,
+        30
+      ]
+    },
+    "knob_inset": {
+      "mini": 1.5,
+      "small": 2,
+      "regular": 2,
+      "large": 2,
+      "xlarge": 3
+    },
+    "on_bg": "#0088ff (composited stack renders #0072d6)",
+    "off_bg_light": "rgba(0,0,0,0.06) plus-darker + inset 0 0 1px rgba(0,0,0,0.06)",
+    "off_bg_dark": null,
+    "knob_fill": "rgba(255,255,255,0.65) + rgba(255,255,255,0.45) lighten + rgba(255,255,255,0.35), background-blur 7.5 sat 1.15",
+    "knob_shadow": "0 0 44px rgba(0,0,0,0.1), 0 0 4px -0.5px rgba(0,0,0,0.05), 0 0 1px -0.25px rgba(0,0,0,0.05), inset 1.75px 2.5px 1px -1.5px #fff, inset -1.75px -2.5px 2px -1.5px #fff",
+    "knob_shape": "pill",
+    "on_off_labels": "kit shows I / O glyphs (on: 2x8 white bar; off: ring rgba(0,0,0,0.25))",
+    "_src": "Toggles/Content Area/<size>/Active, On|Off, 1 - Idle; layerStyles Content Area/Tracks/*, Content Area/Knobs/01 - Idle"
+  },
+  "checkbox": {
+    "size": {
+      "mini": 12,
+      "small": 14,
+      "regular": 16,
+      "large": 18,
+      "xlarge": 18
+    },
+    "radius": {
+      "mini": 3.5,
+      "small": 4.5,
+      "regular": 5.5,
+      "large": 6.5,
+      "xlarge": 6.5
+    },
+    "border_light": null,
+    "border_dark": null,
+    "bg_light": "rgba(0,0,0,0.05)",
+    "bg_dark": null,
+    "checked_bg": "#0088ff",
+    "check_color": "#ffffff",
+    "label_gap": {
+      "mini": 3,
+      "small": 4,
+      "regular": 5,
+      "large": 5,
+      "xlarge": 7
+    },
+    "_src": "Checkbox/Content Area/<size>/Active, (Un)Checked"
+  },
+  "radio": {
+    "size": {
+      "mini": 12,
+      "small": 14,
+      "regular": 16,
+      "large": 18,
+      "xlarge": 18
+    },
+    "dot_size": {
+      "mini": 4,
+      "small": 4.8,
+      "regular": 4.8,
+      "large": 5,
+      "xlarge": 5
+    },
+    "bg_light": "rgba(0,0,0,0.05)",
+    "checked_bg": "#0088ff",
+    "_src": "Radio Button/Content Area/<size>"
+  },
+  "slider": {
+    "track_height": {
+      "mini": 4,
+      "small": 4,
+      "regular": 6,
+      "large": 6,
+      "xlarge": 6
+    },
+    "knob_width": {
+      "mini": 16,
+      "small": 18,
+      "regular": 20,
+      "large": 24,
+      "xlarge": 24
+    },
+    "knob_height": {
+      "mini": 12,
+      "small": 14,
+      "regular": 16,
+      "large": 20,
+      "xlarge": 20
+    },
+    "knob_shape": "pill (horizontal capsule)",
+    "knob_ticked": {
+      "mini": [
+        8,
+        16
+      ],
+      "small": [
+        10,
+        18
+      ],
+      "regular": null,
+      "large": null,
+      "xlarge": null
+    },
+    "track_bg_light": "rgba(0,0,0,0.06) plus-darker + inset 0 0 1px rgba(0,0,0,0.06)",
+    "track_bg_dark": null,
+    "fill": "#0088ff",
+    "knob_shadow": "same as switch knob",
+    "tick": "2x2 dots rgba(0,0,0,0.25), 4px below track",
+    "_src": "Sliders/Content Area/Standard/Active, 1 - Idle/<size>; Sliders/_/Content Area/Knob/<size>"
+  },
+  "stepper": {
+    "width": 20,
+    "height": 24,
+    "radius": 6,
+    "sizes": {
+      "width": {
+        "mini": 13,
+        "small": 17,
+        "regular": 20,
+        "large": 23,
+        "xlarge": 30
+      },
+      "height": {
+        "mini": 16,
+        "small": 20,
+        "regular": 24,
+        "large": 28,
+        "xlarge": 36
+      },
+      "radius": {
+        "mini": 4,
+        "small": 5,
+        "regular": 6,
+        "large": 7,
+        "xlarge": 9
+      }
+    },
+    "bg": "rgba(0,0,0,0.05) per half",
+    "separator": "1px #bfbfbf plus-darker, inset 3px",
+    "gap_to_field": 4,
+    "_src": "Stepper/Content Area/<size>/No Field/Active, 1 - Idle"
+  },
+  "progress": {
+    "bar_height": 10,
+    "bar_height_small": 6,
+    "radius": "capsule",
+    "track_bg_light": "rgba(0,0,0,0.06) plus-darker + inset 0 0 1px rgba(0,0,0,0.06)",
+    "track_bg_dark": null,
+    "fill": "#0088ff",
+    "fill_inactive_window": "rgba(0,0,0,0.11)",
+    "_src": "Progress Indicator/Content Area/Determinate/{2 Sm,3 Md}"
+  },
+  "scrollbar": {
+    "width": 12,
+    "thumb_width": 6,
+    "thumb_radius": 3,
+    "thumb_light": "rgba(0,0,0,0.10) plus-darker",
+    "thumb_dark": null,
+    "thumb_inset": 3,
+    "track": "none (overlay)",
+    "_src": "Scrollbar/Vertical 12x64, thumb #000 at opacity 0.103"
+  },
+  "menu": {
+    "corner_radius": 13,
+    "padding_v": 5,
+    "padding_h": 16,
+    "row_height": 24,
+    "row_height_by_size": {
+      "13pt": 24,
+      "11pt": 22,
+      "10pt": 19
+    },
+    "row_radius": 8,
+    "row_inset_h": 5,
+    "separator_height": 11,
+    "separator_inset": {
+      "leading": 34,
+      "trailing": 24,
+      "_note": "from menu edge, in a menu with symbol column"
+    },
+    "separator_color_light": "#e6e6e6 plus-darker",
+    "separator_color_dark": null,
+    "font_size": 13,
+    "font_weight": 510,
+    "letter_spacing": -0.2,
+    "text_x_with_icons": 36,
+    "text_x_no_icons": 20,
+    "header": {
+      "size": 10,
+      "weight": 700,
+      "color": "#727272",
+      "height": 21
+    },
+    "shortcut_color_light": "#bfbfbf (plus-darker)",
+    "shortcut_color_dark": null,
+    "selection": "#0069f9 (NOT the accent swatch)",
+    "selection_fg": "#ffffff",
+    "submenu_open_bg": "#e6e6e6 plus-darker",
+    "bg_light": "materials.light.menu",
+    "bg_dark": null,
+    "border_light": null,
+    "border_dark": null,
+    "shadow": "0 0 25px rgba(0,0,0,0.16), 0 0 2px rgba(0,0,0,0.1)",
+    "_src": "Menus/Examples/13pt 'Menu' group 200x200 (items at +16, rows 168 wide, hover BG extends 11px past row -> 5px from menu edge); Menus/13pt/*"
+  },
+  "popover": {
+    "corner_radius": 20,
+    "arrow": true,
+    "arrow_size": [
+      46,
+      10.5
+    ],
+    "padding": null,
+    "bg_light": "materials.light.popover",
+    "bg_dark": null,
+    "border_light": null,
+    "border_dark": null,
+    "shadow": "0 4px 20px rgba(0,0,0,0.25), 0 0 2px rgba(0,0,0,0.7)",
+    "_src": "Popover/North-Center 'Cartouche' 46x10.5"
+  },
+  "alert": {
+    "width": 260,
+    "corner_radius": 26,
+    "padding": 16,
+    "text_inset": 22,
+    "icon_size": null,
+    "title_size": 13,
+    "title_weight": 700,
+    "body_size": 13,
+    "body_weight": 400,
+    "button_height": 28,
+    "button_radius": "capsule",
+    "button_layout": "stacked (also side_by_side variant)",
+    "button_gap": {
+      "stacked": 6,
+      "side_by_side": 8
+    },
+    "title_body_gap": 10,
+    "text_to_buttons_gap": 16,
+    "preferred_bg": "#0a99ff",
+    "cancel_bg": "#e6e6e6 plus-darker",
+    "cancel_fg": "#4d4d4d",
+    "destructive_bg": "#ff383c at 23% plus-darker",
+    "destructive_fg": "#f52f32",
+    "bg_light": "Liquid Glass (light medium fills) + shadow 0 17px 45px rgba(0,0,0,0.5), 0 0 0 1px rgba(0,0,0,0.1)",
+    "bg_dark": null,
+    "window_dim": "rgba(0,0,0,0.23)",
+    "text_align": "left; no app icon in kit",
+    "_src": "Alerts/Stacked, Alerts/Side by Side, Alerts/_/Background, Alerts/Dimming Layer/Window Modal"
+  },
+  "dialog": {
+    "corner_radius": 20,
+    "bg_light": "#ffffff",
+    "shadow": "0 18px 60px rgba(0,0,0,0.3), 0 0 1px rgba(0,0,0,0.7)",
+    "padding": 20,
+    "button_height": 24,
+    "_src": "Dialogs/Save Dialog 'Save Dialog - Collapsed' 500x274"
+  },
+  "tooltip": {
+    "corner_radius": 1,
+    "padding": [
+      3,
+      6
+    ],
+    "font_size": 11,
+    "font_weight": 510,
+    "bg_light": "rgba(246,246,246,0.72) + background blur 45 sat 2.1",
+    "bg_dark": null,
+    "fg_light": "#4c4c4c (plus-darker)",
+    "fg_dark": null,
+    "height": 18,
+    "shadow": "0 1px 3px rgba(0,0,0,0.2)",
+    "_src": "Tooltips 'Tooltip' 98x18"
+  },
+  "notification": {
+    "width": 344,
+    "height": 78,
+    "corner_radius": 16,
+    "padding": [
+      12,
+      14
+    ],
+    "icon_size": 32,
+    "icon_x": 14,
+    "text_x": 58,
+    "title_size": 13,
+    "title_weight": 700,
+    "body_size": 13,
+    "timestamp_size": 11,
+    "bg_light": "materials.light.glass_regular",
+    "bg_dark": "materials.dark.glass_regular",
+    "border_light": null,
+    "border_dark": null,
+    "shadow": "0 8px 40px rgba(0,0,0,0.12), 0 0 2px rgba(0,0,0,0.1)",
+    "fg_light": "#1a1a1a / #727272 plus-darker",
+    "fg_dark": "#f5f5f5 / #8a8a8a plus-lighter",
+    "stacked_height": 86,
+    "_src": "Notifications/Light|Dark/Single, Notifications/_/BG/Light|Dark"
+  },
+  "group_box": {
+    "corner_radius": 12,
+    "bg_light": "rgba(0,0,0,0.03)",
+    "bg_dark": null,
+    "border_light": null,
+    "border_dark": null,
+    "_src": "Boxes 'Group Box'"
+  },
+  "list": {
+    "row_height": null,
+    "row_height_compact": null,
+    "header_height": null,
+    "selection_radius": 8,
+    "inset": true,
+    "_src": "No table/list component in kit; values copied from sidebar rows (inset 10, radius 8)."
+  },
+  "form": {
+    "row_height": 44,
+    "row_height_compact": 36,
+    "row_content_height": [
+      24,
+      16
+    ],
+    "group_radius": 12,
+    "group_bg_light": "rgba(0,0,0,0.01) + inset 0 1px 4px rgba(0,0,0,0.01), inset 0 0 1px 0.5px rgba(0,0,0,0.02)",
+    "group_bg_dark": null,
+    "separator_inset": 10,
+    "separator_color": "rgba(0,0,0,0.05)",
+    "row_padding": [
+      10,
+      10
+    ],
+    "group_inset_in_window": 20,
+    "_src": "Forms/Example Forms 'Form' group"
+  },
+  "menubar": {
+    "height": 34,
+    "item_height": 24,
+    "item_padding_h": 10,
+    "item_radius": 13,
+    "font_size": 13,
+    "font_weight": 510,
+    "font_weight_app_name": 860,
+    "app_name_letter_spacing": -0.2,
+    "leading_inset": 10,
+    "bg": "transparent; only a 72px top gradient (black@0.4 -> 0) masking a rgba(255,255,255,0.08) plus-lighter + 60px background blur",
+    "selected_bg_light": "rgba(0,0,0,0.08) plus-darker (+blur 60)",
+    "selected_bg_dark": "rgba(255,255,255,0.08) plus-lighter (+blur 60)",
+    "selected_pill_overhang": [
+      4,
+      1
+    ],
+    "fg_on_light": "rgba(0,0,0,0.85)",
+    "fg_on_dark": "#ffffff with 0 1px 6px #cccccc plus-darker text shadow",
+    "apple_logo_size": 16.3,
+    "_src": "Menu Bar/On Lighter|Darker Background (+ items). App name font is SFPro-Heavy 13 in kit."
+  },
+  "dock": {
+    "height": 57,
+    "icon_size": 36,
+    "corner_radius": 15,
+    "padding": [
+      10,
+      8
+    ],
+    "icon_spacing": 9,
+    "bottom_gap": 5,
+    "indicator_size": null,
+    "indicator_color": null,
+    "separator": {
+      "light": "1x41 rgba(60,60,67,0.29) plus-darker",
+      "dark": "1x41 #404042 plus-lighter",
+      "slot_width": 11
+    },
+    "bg_light": "materials.light.glass_small",
+    "bg_dark": "materials.dark.glass_small",
+    "border_light": null,
+    "border_dark": null,
+    "shadow": "0 8px 40px rgba(0,0,0,0.12)",
+    "_src": "Dock/Light|Dark 882x57 (icons 36 on 45px pitch); placed at y=920 in 982 screen -> 5px bottom gap. No running indicators drawn in kit."
+  },
+  "differences_vs_other_version": [],
+  "_differences_note": "Not assessed here (Tahoe-only extraction); compare with goldengate.json."
+}

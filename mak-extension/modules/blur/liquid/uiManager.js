@@ -673,10 +673,15 @@ export class UIManager {
         let contrast = this._settings.get_double(this._key('contrast'));
         let saturation = this._settings.get_double(this._key('saturation'));
         this._cornerRadius = this._settings.get_double(this._key('corner-radius'));
+        const displacement = this._settings.get_double('glass-displacement-scale') || 36.0;
+        const chroma = this._settings.get_double('glass-chroma-strength') || 0.15;
         glass.setPadding(SHADER_PADDING);
         glass.setTintColor(...hexToColorArray(tintColorStr));
         glass.setTintStrength(tintStrength);
         glass.setCornerRadius(this._cornerRadius);
+        glass.setDisplacementScale(displacement);
+        glass.setChromaStrength(chroma);
+        glass.setRimIntensity(0.95);
         glass.setIsDock(false);
         glass.setBrightness(brightness);
         glass.setContrast(contrast);

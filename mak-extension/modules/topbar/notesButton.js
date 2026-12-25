@@ -1,3 +1,4 @@
+import Cogl from 'gi://Cogl';
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Mak Topbar Quick Scratchpad & Notes Popover
 // Elegant macOS Notes style popover card with autosave, word count, and quick copy
@@ -115,20 +116,20 @@ export const NotesButton = GObject.registerClass(
             this.menu.removeAll();
 
             const container = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-notes-container',
             });
             this.menu.box.add_child(container);
 
             // ── 1. HEADER ROW ──
             const headerBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notes-header',
                 y_align: Clutter.ActorAlign.CENTER,
             });
 
             const titleBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notes-title-box',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_expand: true,
@@ -158,7 +159,7 @@ export const NotesButton = GObject.registerClass(
 
             // Action Buttons
             const actionsBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-notes-actions-box',
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -210,7 +211,7 @@ export const NotesButton = GObject.registerClass(
             });
 
             const textWrapBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-notes-text-wrap',
                 x_expand: true,
                 y_expand: true,
@@ -226,7 +227,10 @@ export const NotesButton = GObject.registerClass(
                 single_line_mode: false,
                 cursor_visible: true,
             });
-            this._textView.set_style('color: #f5f5f5;');
+            try {
+                const [, fg] = Cogl.Color.from_string('#f5f5f5');
+                this._textView.set_color(fg);
+            } catch (e) { /* default colour */ }
 
             this._textView.connect('text-changed', () => {
                 this._currentText = this._textView.get_text();

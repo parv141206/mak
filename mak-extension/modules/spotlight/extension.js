@@ -22,7 +22,15 @@ import {
   getSurfaceAppearance,
   resolveColorSource,
 } from "./appearance.js";
+import { BackdropGlass } from "../blur/liquid/rendering/backdropGlass.js";
+import { placeScreenGlass } from "../blur/liquid/actors/glassBounds.js";
+import { hexToColorArray } from "../blur/liquid/animation/colors.js";
+import { startSyncLoop, stopStageLoop } from "../blur/liquid/animation/frameLoops.js";
+import { ensureGlassAllocated } from "../blur/liquid/actors/allocation.js";
+import { setClipIfChanged } from "../blur/liquid/actors/writes.js";
+import { getAllocatedSize } from "../blur/liquid/actors/geometry.js";
 import { NativeDynamicBlurEffect } from "../blur/bms/effects/native_dynamic_gaussian_blur.js";
+import { RefractionEffect } from "../blur/bms/effects/refraction.js";
 import {
   buildAppSearchText,
   isSettingsPanelApp,
@@ -529,27 +537,66 @@ export default class SearchBar extends Extension {
     });
 
     this._materialLayer = new St.Widget({
-      style_class: "spotlight-material",
+      style_class: "spotlight-material liquid-glass-transparent",
       x_expand: true,
       y_expand: true,
     });
 
+    this._frameSignalId = 0;
+    this._frameSyncId = 0;
+
     try {
-      if (NativeDynamicBlurEffect.supports_corner_radius) {
-        this._spotlightBlurEffect = new NativeDynamicBlurEffect({
-          unscaled_radius: 32,
-          brightness: 0.75,
-          unscaled_corner_radius: 28,
-        });
-        this._materialLayer.add_effect(this._spotlightBlurEffect);
-      }
+      this._liquidSettings = new Gio.Settings({
+        schema_id: 'org.gnome.shell.extensions.liquid-glass@thinkingcoding1231.gmail.com',
+      });
     } catch (e) {
-      console.warn('[Mak Spotlight] Could not attach blur effect:', e);
+      this._liquidSettings = null;
+    }
+
+    try {
+      const liquidPath = this.path + '/modules/blur/liquid';
+      this._spotlightGlass = new BackdropGlass({
+        extensionPath: liquidPath,
+        settings: this._liquidSettings,
+        logger: null,
+        owner: 'spotlight',
+      });
+
+      const displacement = 36.0;
+      const chroma = 0.50;
+
+      this._spotlightGlass.setPadding(20);
+      this._spotlightGlass.setIsDock(false);
+      this._spotlightGlass.setCornerRadius(28.0);
+      this._spotlightGlass.setDisplacementScale(displacement);
+      this._spotlightGlass.setChromaStrength(chroma);
+      this._spotlightGlass.setRimIntensity(0.95);
+      this._spotlightGlass.setBlurRadius(3);
+
+      let tintColor = '#000000';
+      let tintStr = 0.18;
+      try {
+        if (this._liquidSettings?.settings_schema?.has_key('panel-menu-tint-color')) {
+          tintColor = this._liquidSettings.get_string('panel-menu-tint-color');
+        }
+        if (this._liquidSettings?.settings_schema?.has_key('panel-menu-tint-strength')) {
+          tintStr = this._liquidSettings.get_double('panel-menu-tint-strength');
+        }
+      } catch (e) {}
+      this._spotlightGlass.setTintColor(...hexToColorArray(tintColor));
+      this._spotlightGlass.setTintStrength(tintStr);
+      this._spotlightGlass.hide();
+      this._spotlightGlass.opacity = 0;
+
+      this._spotlightGlass.setLiveGeometryHook(() => this._syncSpotlightGlass());
+    } catch (err) {
+      console.warn('[Mak Spotlight] Could not initialize BackdropGlass:', err);
+      this._spotlightGlass = null;
     }
 
     this._contentLayer = new St.BoxLayout({
       style_class: "spotlight-content",
-      vertical: true,
+      orientation: Clutter.Orientation.VERTICAL,
       x_expand: true,
       y_expand: true,
     });
@@ -559,7 +606,7 @@ export default class SearchBar extends Extension {
 
     this._inputRow = new St.BoxLayout({
       style_class: "spotlight-input-row",
-      vertical: false,
+      orientation: Clutter.Orientation.HORIZONTAL,
     });
 
     this._icon = new St.Icon({
@@ -581,7 +628,7 @@ export default class SearchBar extends Extension {
     // query.
     this._modeChip = new St.BoxLayout({
       style_class: "spotlight-mode-chip",
-      vertical: false,
+      orientation: Clutter.Orientation.HORIZONTAL,
       y_align: Clutter.ActorAlign.CENTER,
       visible: false,
     });
@@ -597,14 +644,14 @@ export default class SearchBar extends Extension {
 
     this._modeIndicator = new St.BoxLayout({
       style_class: "spotlight-mode-indicator",
-      vertical: false,
+      orientation: Clutter.Orientation.HORIZONTAL,
       reactive: false,
       can_focus: false,
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._modeInner = new St.BoxLayout({
       style_class: "spotlight-mode-inner",
-      vertical: false,
+      orientation: Clutter.Orientation.HORIZONTAL,
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._modeDot = new St.Widget({
@@ -630,13 +677,13 @@ export default class SearchBar extends Extension {
 
     this._resultsBox = new St.BoxLayout({
       style_class: "spotlight-results-box",
-      vertical: true,
+      orientation: Clutter.Orientation.VERTICAL,
       x_expand: true,
     });
 
     this._statusBox = new St.BoxLayout({
       style_class: "spotlight-status",
-      vertical: true,
+      orientation: Clutter.Orientation.VERTICAL,
       x_expand: true,
       y_expand: true,
       visible: false,
@@ -696,12 +743,12 @@ export default class SearchBar extends Extension {
 
     this._footer = new St.BoxLayout({
       style_class: "spotlight-footer",
-      vertical: false,
+      orientation: Clutter.Orientation.HORIZONTAL,
       x_expand: true,
     });
     this._actionsHint = new St.BoxLayout({
       style_class: "spotlight-actions-hint",
-      vertical: false,
+      orientation: Clutter.Orientation.HORIZONTAL,
       y_align: Clutter.ActorAlign.CENTER,
     });
     this._actionsKey = new St.Label({
@@ -721,14 +768,14 @@ export default class SearchBar extends Extension {
 
     this._footerHints = new St.BoxLayout({
       style_class: "spotlight-footer-hints",
-      vertical: false,
+      orientation: Clutter.Orientation.HORIZONTAL,
       x_align: Clutter.ActorAlign.END,
       y_align: Clutter.ActorAlign.CENTER,
     });
     const createFooterHint = (key, label) => {
       const hint = new St.BoxLayout({
         style_class: "spotlight-footer-hint",
-        vertical: false,
+        orientation: Clutter.Orientation.HORIZONTAL,
         y_align: Clutter.ActorAlign.CENTER,
       });
       hint.add_child(
@@ -784,13 +831,7 @@ export default class SearchBar extends Extension {
         }
 
         if (key === Clutter.KEY_Return || key === Clutter.KEY_KP_Enter) {
-          const targetIndex =
-            this._selectedIndex > -1 ? this._selectedIndex : 0;
-          if (this._results.length > 0) {
-            this._activateResult(targetIndex);
-          } else {
-            this._queueFirstResultActivation();
-          }
+          this._onEnter();
           return Clutter.EVENT_STOP;
         }
 
@@ -819,9 +860,41 @@ export default class SearchBar extends Extension {
       () => this._onTextChanged(),
       this,
     );
+    // With an input method active, Clutter routes Return through the IM and ClutterText
+    // turns it into "activate" without ever emitting key-press-event, so Enter must be
+    // handled here too. (When key-press-event does see Return it stops the event, and
+    // "activate" is not emitted: no double activation.)
+    this._entry.clutter_text.connectObject(
+      "activate",
+      () => {
+        if (this._searchOpen) this._onEnter();
+      },
+      this,
+    );
 
     Main.layoutManager.addChrome(this._container);
+    if (this._spotlightGlass) {
+      Main.layoutManager.uiGroup.insert_child_below(this._spotlightGlass, this._container);
+    }
     this._repositionContainer();
+
+    this._container.connect('notify::opacity', () => {
+      if (this._spotlightGlass) {
+        this._spotlightGlass.opacity = this._container.opacity;
+        if (this._container.opacity === 0 || this._shellGlassOwnsCached) this._spotlightGlass.hide();
+        else if (this._container.visible) this._spotlightGlass.show();
+      }
+    });
+    this._container.connect('notify::visible', () => {
+      if (this._spotlightGlass && !this._container.visible) {
+        this._spotlightGlass.hide();
+      }
+    });
+    this._container.connect('notify::size', () => this._syncSpotlightGlass());
+    this._container.connect('notify::position', () => this._syncSpotlightGlass());
+    this._container.connect('notify::scale-x', () => this._syncSpotlightGlass());
+    this._container.connect('notify::scale-y', () => this._syncSpotlightGlass());
+    this._container.connect('notify::translation-y', () => this._syncSpotlightGlass());
 
     this._container.set_pivot_point(0.5, 0.5);
     this._container.opacity = 0;
@@ -941,6 +1014,25 @@ export default class SearchBar extends Extension {
     });
 
     this._startClipboardMonitoring();
+
+    try {
+      this._makSettings = new Gio.Settings({ schema_id: "org.gnome.shell.extensions.mak" });
+      this._makSettings.connectObject(
+        "changed::spotlight-liquid-glass",
+        () => this._updateTheme(),
+        "changed::design-shell-glass",
+        () => this._updateTheme(),
+        "changed::design-engine",
+        () => this._updateTheme(),
+        "changed::spotlight-blur-radius",
+        () => this._updateTheme(),
+        "changed::spotlight-refraction-strength",
+        () => this._updateTheme(),
+        "changed::spotlight-chromatic-dispersion",
+        () => this._updateTheme(),
+        this,
+      );
+    } catch (_e) {}
   }
 
   // Mutter keeps the grab in sync with the GSettings key on its own, so this
@@ -1162,6 +1254,8 @@ export default class SearchBar extends Extension {
     this._flushClipboardHistoryNow();
 
     this._settings?.disconnectObject(this);
+    this._makSettings?.disconnectObject(this);
+    this._makSettings = null;
     this._clipboardSelection?.disconnectObject(this);
     this._searchProviderSettings?.disconnectObject(this);
     this._appSystem?.disconnectObject(this);
@@ -1181,6 +1275,11 @@ export default class SearchBar extends Extension {
     this._resultsClip?.remove_all_transitions();
     this._resultsClip?.disconnectObject(this);
     if (this._resultsBox) this._clearResults();
+
+    if (this._spotlightGlass) {
+      try { this._spotlightGlass.destroy(); } catch (e) {}
+      this._spotlightGlass = null;
+    }
 
     if (this._container) {
       this._container.remove_all_transitions();
@@ -1222,6 +1321,14 @@ export default class SearchBar extends Extension {
     this._closeHint = null;
     this._contentLayer = null;
     this._resultsExpandUpward = null;
+    if (this._spotlightRefractionEffect) {
+      try { this._materialLayer?.remove_effect(this._spotlightRefractionEffect); } catch (e) {}
+      this._spotlightRefractionEffect = null;
+    }
+    if (this._spotlightBlurEffect) {
+      try { this._materialLayer?.remove_effect(this._spotlightBlurEffect); } catch (e) {}
+      this._spotlightBlurEffect = null;
+    }
     this._materialLayer = null;
     this._settings = null;
     this._appSystem = null;
@@ -1439,6 +1546,15 @@ export default class SearchBar extends Extension {
     }
   }
 
+  _onEnter() {
+    const targetIndex = this._selectedIndex > -1 ? this._selectedIndex : 0;
+    if (this._results.length > 0) {
+      this._activateResult(targetIndex);
+    } else {
+      this._queueFirstResultActivation();
+    }
+  }
+
   _queueFirstResultActivation() {
     const text = this._queryText().trim();
     if (!text) return;
@@ -1593,9 +1709,14 @@ export default class SearchBar extends Extension {
     });
     this._resizeClickShield();
     Main.layoutManager.addChrome(this._clickShield);
-    this._container
-      .get_parent()
-      .set_child_above_sibling(this._container, this._clickShield);
+    if (this._spotlightGlass) {
+      Main.layoutManager.uiGroup.set_child_above_sibling(this._spotlightGlass, this._clickShield);
+      Main.layoutManager.uiGroup.set_child_above_sibling(this._container, this._spotlightGlass);
+    } else {
+      this._container
+        .get_parent()
+        .set_child_above_sibling(this._container, this._clickShield);
+    }
     // button-press-event only ever fired for pointer buttons, so a touch tap
     // outside the bar raised nothing and left it open. A gesture covers both:
     // touch counts as a press of the primary button.
@@ -1617,6 +1738,8 @@ export default class SearchBar extends Extension {
     this._container.scale_y = OPEN_SCALE;
     this._container.translation_y = OPEN_TRANSLATION_Y;
     this._container.show();
+    this._startSpotlightFrameSync();
+    this._syncSpotlightGlass();
     global.stage.set_key_focus(this._entry);
     if (resumed) this._entry.clutter_text.set_selection(0, -1);
 
@@ -1633,6 +1756,7 @@ export default class SearchBar extends Extension {
   _closeSearch({ preserveSession = true } = {}) {
     if (!this._searchOpen) return;
 
+    this._stopSpotlightFrameSync();
     const savedSession = preserveSession && this._saveResumableSession();
     this._searchOpen = false;
     this._clipboardSearchHistory = null;
@@ -1656,6 +1780,8 @@ export default class SearchBar extends Extension {
         if (this._searchOpen || !this._container) return;
 
         this._container.hide();
+        this._stopSpotlightFrameSync();
+        this._spotlightGlass?.hide();
       },
     });
   }
@@ -3514,7 +3640,7 @@ export default class SearchBar extends Extension {
         row.add_style_class_name("weather-card");
 
         const infoBox = new St.BoxLayout({
-          vertical: true,
+          orientation: Clutter.Orientation.VERTICAL,
           x_expand: true,
           y_align: Clutter.ActorAlign.CENTER,
         });
@@ -3539,7 +3665,7 @@ export default class SearchBar extends Extension {
 
         const card = new St.BoxLayout({
           style_class: "spotlight-weather-content",
-          vertical: false,
+          orientation: Clutter.Orientation.HORIZONTAL,
           x_expand: true,
         });
         card.add_child(this._createResultIcon(result));
@@ -3557,13 +3683,13 @@ export default class SearchBar extends Extension {
 
         const answerBox = new St.BoxLayout({
           style_class: "spotlight-answer-content",
-          vertical: false,
+          orientation: Clutter.Orientation.HORIZONTAL,
           x_expand: true,
         });
         answerBox.add_child(this._createResultIcon(result));
 
         const answerText = new St.BoxLayout({
-          vertical: true,
+          orientation: Clutter.Orientation.VERTICAL,
           x_expand: true,
           y_align: Clutter.ActorAlign.CENTER,
           style_class: "spotlight-result-text",
@@ -3596,13 +3722,13 @@ export default class SearchBar extends Extension {
       } else {
         const rowBox = new St.BoxLayout({
           style_class: "spotlight-result-row-content",
-          vertical: false,
+          orientation: Clutter.Orientation.HORIZONTAL,
           x_expand: true,
         });
         rowBox.add_child(this._createResultIcon(result));
 
         const textBox = new St.BoxLayout({
-          vertical: true,
+          orientation: Clutter.Orientation.VERTICAL,
           x_expand: true,
           y_align: Clutter.ActorAlign.CENTER,
           style_class: "spotlight-result-text",
@@ -3799,7 +3925,10 @@ export default class SearchBar extends Extension {
   }
 
   _activateWindow(window) {
-    const timestamp = global.get_current_time();
+    // Outside an input event get_current_time() is 0, which focus-stealing prevention
+    // rejects (the window would not raise and its workspace would not switch).
+    const timestamp =
+      global.get_current_time() || global.display.get_current_time_roundtrip();
     const shellApp = this._windowTracker.get_window_app(window);
 
     if (shellApp?.activate_window) {
@@ -4218,6 +4347,111 @@ export default class SearchBar extends Extension {
       workArea.x + Math.floor((workArea.width - containerWidth) / 2);
 
     this._container.set_position(x, y);
+    this._syncSpotlightGlass();
+  }
+
+  _startSpotlightFrameSync() {
+    if (this._frameSignalId !== 0 || !this._spotlightGlass) return;
+    startSyncLoop(
+      { get: () => this._frameSignalId, set: (id) => { this._frameSignalId = id; } },
+      { get: () => this._frameSyncId, set: (id) => { this._frameSyncId = id; } },
+      {
+        alive: () => !!this._spotlightGlass && !!this._container && this._container.visible,
+        honourFreeze: true,
+        errorTag: 'SpotlightGlass',
+        step: () => {
+          ensureGlassAllocated(this._spotlightGlass);
+          this._syncSpotlightGlass();
+        },
+      }
+    );
+  }
+
+  _stopSpotlightFrameSync() {
+    stopStageLoop(
+      { get: () => this._frameSignalId, set: (id) => { this._frameSignalId = id; } },
+      { get: () => this._frameSyncId, set: (id) => { this._frameSyncId = id; } }
+    );
+  }
+
+  // With mak's design engine and shell glass on, Spotlight is one more shell surface: the
+  // shared ShellGlass draws its backdrop and the design CSS its material, so its own glass
+  // stays off.
+  _shellGlassOwns() {
+    try {
+      const mak = new Gio.Settings({ schema_id: "org.gnome.shell.extensions.mak" });
+      return mak.get_boolean("design-engine") && mak.get_boolean("design-shell-glass");
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  _syncSpotlightGlass() {
+    if (!this._spotlightGlass || !this._container) return;
+    if (this._shellGlassOwnsCached) {
+      if (this._spotlightGlass.visible) this._spotlightGlass.hide();
+      return;
+    }
+    if (!this._container.visible || this._container.opacity === 0) {
+      if (this._spotlightGlass.visible) this._spotlightGlass.hide();
+      return;
+    }
+
+    const monitor = Main.layoutManager.primaryMonitor;
+    if (!monitor) return;
+
+    const [absX, absY] = this._container.get_transformed_position();
+    const [rawW, rawH] = getAllocatedSize(this._container);
+    const rawScaleX = this._container.scale_x ?? 1.0;
+    const rawScaleY = this._container.scale_y ?? 1.0;
+    const w = Math.max(1.0, rawW * rawScaleX);
+    const h = Math.max(1.0, rawH * rawScaleY);
+
+    if (w <= 0 || h <= 0 || !Number.isFinite(absX) || !Number.isFinite(absY)) {
+      if (this._spotlightGlass.visible) this._spotlightGlass.hide();
+      return;
+    }
+
+    const SHADER_PADDING = 20;
+    const CLIP_PADDING = 200;
+
+    const bgW = Math.max(1.0, w + (SHADER_PADDING * 2));
+    const bgH = Math.max(1.0, h + (SHADER_PADDING * 2));
+    const bgX = absX - SHADER_PADDING;
+    const bgY = absY - SHADER_PADDING;
+
+    const screenW = monitor.width;
+    const screenH = monitor.height;
+
+    const localBgX = bgX - monitor.x;
+    const localBgY = bgY - monitor.y;
+
+    this._spotlightGlass.remove_transition('size');
+    this._spotlightGlass.remove_transition('position');
+    this._spotlightGlass.set_position(monitor.x, monitor.y);
+    this._spotlightGlass.set_size(screenW, screenH);
+    this._spotlightGlass.remove_transition('size');
+    this._spotlightGlass.remove_transition('position');
+
+    setClipIfChanged(
+      this._spotlightGlass,
+      localBgX - CLIP_PADDING,
+      localBgY - CLIP_PADDING,
+      bgW + CLIP_PADDING * 2,
+      bgH + CLIP_PADDING * 2
+    );
+
+    this._spotlightGlass.setShadowMaxRadius(CLIP_PADDING - 20);
+    this._spotlightGlass.setResolution(screenW, screenH);
+    this._spotlightGlass.setGlassGeometry(localBgX, localBgY, bgW, bgH);
+    this._spotlightGlass.setCornerRadius(28.0);
+    this._spotlightGlass.setDisplacementScale(36.0);
+    this._spotlightGlass.setChromaStrength(0.50);
+    this._spotlightGlass.setRimIntensity(0.95);
+    this._spotlightGlass.setBlurRadius(3);
+    this._spotlightGlass.opacity = this._container.opacity;
+    if (!this._spotlightGlass.visible) this._spotlightGlass.show();
+    this._spotlightGlass.syncSources();
   }
 
   _applyResponsiveVisibility(width = null) {
@@ -4276,9 +4510,65 @@ export default class SearchBar extends Extension {
     }
 
     const [red, green, blue] = color;
-    this._materialLayer.set_style(
-      `background-color: rgba(${red}, ${green}, ${blue}, ${opacity});`,
-    );
+    let isGlassActive = false;
+    let refrStrength = 0.60;
+    let chromaDisp = 0.10;
+    let blurRadius = 16;
+
+    try {
+      const makSettings = new Gio.Settings({ schema_id: "org.gnome.shell.extensions.mak" });
+      isGlassActive = makSettings.get_boolean("spotlight-liquid-glass");
+    } catch (_e) {}
+
+    this._shellGlassOwnsCached = this._shellGlassOwns();
+    if (this._shellGlassOwnsCached) {
+      this._container.remove_style_class_name("liquid-glass-transparent");
+      this._materialLayer.remove_style_class_name("liquid-glass-transparent");
+      this._materialLayer.set_style(null);
+      this._spotlightGlass?.hide();
+      isGlassActive = true; // keeps the old blur/refraction effects off below
+      for (const eff of [this._spotlightBlurEffect, this._spotlightRefractionEffect]) {
+        try { eff?.set_enabled(false); } catch (_e) {}
+      }
+    } else if (isGlassActive) {
+      this._container.add_style_class_name("liquid-glass-transparent");
+      this._materialLayer.add_style_class_name("liquid-glass-transparent");
+      this._materialLayer.set_style(
+        `background-color: transparent !important; border: 1px solid rgba(255, 255, 255, 0.18) !important;`
+      );
+    } else {
+      this._container.remove_style_class_name("liquid-glass-transparent");
+      this._materialLayer.remove_style_class_name("liquid-glass-transparent");
+      this._materialLayer.set_style(
+        `background-color: rgba(${red}, ${green}, ${blue}, ${opacity});`
+      );
+    }
+
+    if (isGlassActive) {
+      if (this._spotlightBlurEffect) {
+        try { this._spotlightBlurEffect.set_enabled(false); } catch (_e) {}
+      }
+      if (this._spotlightRefractionEffect) {
+        try { this._spotlightRefractionEffect.set_enabled(false); } catch (_e) {}
+      }
+    } else {
+      if (this._spotlightBlurEffect) {
+        try {
+          this._spotlightBlurEffect.set_enabled(true);
+          if (blurRadius > 0) this._spotlightBlurEffect.unscaled_radius = blurRadius;
+        } catch (_e) {}
+      }
+      if (this._spotlightRefractionEffect) {
+        try {
+          this._spotlightRefractionEffect.set_enabled(true);
+          this._spotlightRefractionEffect.strength = Math.max(0.60, refrStrength);
+          this._spotlightRefractionEffect.rgb_fringing = Math.max(0.10, chromaDisp);
+          this._spotlightRefractionEffect.edge_size = 28.0;
+          this._spotlightRefractionEffect.rim_width = 5.0;
+          this._spotlightRefractionEffect.corner_radius = 28.0;
+        } catch (_e) {}
+      }
+    }
 
     if (gnomeAppPalette) {
       this._applyGnomeAppColors(styleVariant, gnomeAppPalette);

@@ -194,20 +194,20 @@ export const ClipboardButton = GObject.registerClass(
             this.menu.removeAll();
 
             const mainBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-clipboard-container',
             });
             this.menu.box.add_child(mainBox);
 
             // ── 1. HEADER ROW ──
             const headerBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-clipboard-header',
                 y_align: Clutter.ActorAlign.CENTER,
             });
 
             const headerTitleBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-clipboard-header-title-box',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_expand: true,
@@ -299,7 +299,7 @@ export const ClipboardButton = GObject.registerClass(
             });
 
             this._itemsBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-clipboard-items-box',
                 x_expand: true,
             });
@@ -324,7 +324,7 @@ export const ClipboardButton = GObject.registerClass(
 
             if (filtered.length === 0) {
                 const emptyBox = new St.BoxLayout({
-                    vertical: true,
+                    orientation: Clutter.Orientation.VERTICAL,
                     style_class: 'mak-clipboard-empty-box',
                     x_align: Clutter.ActorAlign.CENTER,
                     y_align: Clutter.ActorAlign.CENTER,
@@ -367,7 +367,7 @@ export const ClipboardButton = GObject.registerClass(
             });
 
             const rowContent = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-clipboard-item-content',
                 y_align: Clutter.ActorAlign.CENTER,
                 x_expand: true,
@@ -383,7 +383,7 @@ export const ClipboardButton = GObject.registerClass(
 
             // Text Info Box
             const textInfoBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-clipboard-item-text-box',
                 x_expand: true,
             });

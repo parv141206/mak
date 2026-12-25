@@ -150,7 +150,15 @@ export const UserSwitcherButton = GObject.registerClass(
         style_class: 'mak-user-switcher-label',
         y_align: Clutter.ActorAlign.CENTER,
       });
-      this._container.add_child(this._nameLabel);
+      // macOS's user menu can show the name or just an icon. The menu bar's right side
+      // fills up (it only gets half the bar), and a name that doesn't fit got squeezed to
+      // a lone ellipsis; the icon always fits. The name stays in the menu itself.
+      this._panelIcon = new St.Icon({
+        icon_name: 'avatar-default-symbolic',
+        style_class: 'system-status-icon',
+        y_align: Clutter.ActorAlign.CENTER,
+      });
+      this._container.add_child(this._panelIcon);
       this.add_child(this._container);
       this.add_style_class_name('mak-user-switcher-button');
       this._updatePanelIcon();
@@ -464,7 +472,7 @@ export const UserSwitcherButton = GObject.registerClass(
       });
 
       const box = new St.BoxLayout({
-        vertical: false,
+        orientation: Clutter.Orientation.HORIZONTAL,
         y_align: Clutter.ActorAlign.CENTER,
         x_expand: true,
         style_class: 'mak-user-row-box',
@@ -489,7 +497,7 @@ export const UserSwitcherButton = GObject.registerClass(
       box.add_child(avatarBin);
 
       const textBox = new St.BoxLayout({
-        vertical: true,
+        orientation: Clutter.Orientation.VERTICAL,
         y_align: Clutter.ActorAlign.CENTER,
         x_expand: true,
         style_class: 'mak-user-text-box',

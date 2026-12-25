@@ -47,14 +47,14 @@ export const MakQuickSettingsButton = GObject.registerClass(
             this.menu.removeAll();
 
             const mainBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 style_class: 'mak-qs-container',
             });
             this.menu.box.add_child(mainBox);
 
             // ── 1. HEADER ROW ──
             const headerBox = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-qs-header',
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -67,7 +67,7 @@ export const MakQuickSettingsButton = GObject.registerClass(
             headerBox.add_child(headerIcon);
 
             const titleBox = new St.BoxLayout({
-                vertical: true,
+                orientation: Clutter.Orientation.VERTICAL,
                 x_expand: true,
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -100,7 +100,7 @@ export const MakQuickSettingsButton = GObject.registerClass(
             mainBox.add_child(new St.BoxLayout({ style_class: 'mak-qs-divider' }));
 
             // ── 3. THEME SWITCHER SECTION ──
-            const themeSection = new St.BoxLayout({ vertical: true, style_class: 'mak-qs-section' });
+            const themeSection = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'mak-qs-section' });
             themeSection.add_child(new St.Label({
                 text: 'APPEARANCE & THEME',
                 style_class: 'mak-qs-section-title',
@@ -113,7 +113,7 @@ export const MakQuickSettingsButton = GObject.registerClass(
                 { key: 'light-glassy', label: 'Light Glass' },
             ];
 
-            const themeRow = new St.BoxLayout({ vertical: false, style_class: 'mak-qs-theme-row' });
+            const themeRow = new St.BoxLayout({ orientation: Clutter.Orientation.HORIZONTAL, style_class: 'mak-qs-theme-row' });
             this._themeButtons = {};
 
             const currGtkTheme = this._interfaceSettings ? this._interfaceSettings.get_string('gtk-theme') : '';
@@ -135,13 +135,14 @@ export const MakQuickSettingsButton = GObject.registerClass(
             mainBox.add_child(themeSection);
 
             // ── 4. CHROMIUM TOPBAR ACCENT ──
-            const accentSection = new St.BoxLayout({ vertical: true, style_class: 'mak-qs-section' });
+            const accentSection = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'mak-qs-section' });
             accentSection.add_child(new St.Label({
                 text: 'BROWSER TOPBAR (CHROME / BRAVE)',
                 style_class: 'mak-qs-section-title',
             }));
 
             const accents = [
+                { key: 'accent', color: '-st-accent-color', tooltip: 'Match Accent Color' },
                 { key: 'default', color: '#3c3c43', tooltip: 'Default System' },
                 { key: 'blue', color: '#2563eb', tooltip: 'Ocean Blue' },
                 { key: 'teal', color: '#0d9488', tooltip: 'Teal Wave' },
@@ -151,9 +152,9 @@ export const MakQuickSettingsButton = GObject.registerClass(
                 { key: 'midnight', color: '#09090b', tooltip: 'Pitch Midnight' },
             ];
 
-            const accentRow = new St.BoxLayout({ vertical: false, style_class: 'mak-qs-accent-row' });
+            const accentRow = new St.BoxLayout({ orientation: Clutter.Orientation.HORIZONTAL, style_class: 'mak-qs-accent-row' });
             this._accentButtons = {};
-            const currAccent = this._settings.get_string('chromium-topbar-accent') || 'default';
+            const currAccent = this._settings.get_string('chromium-topbar-accent') || 'accent';
 
             accents.forEach(a => {
                 const btn = new St.Button({
@@ -174,7 +175,7 @@ export const MakQuickSettingsButton = GObject.registerClass(
             mainBox.add_child(new St.BoxLayout({ style_class: 'mak-qs-divider' }));
 
             // ── 6. QUICK TOGGLES ──
-            const togglesSection = new St.BoxLayout({ vertical: true, style_class: 'mak-qs-section' });
+            const togglesSection = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'mak-qs-section' });
             togglesSection.add_child(new St.Label({
                 text: 'QUICK TOGGLES',
                 style_class: 'mak-qs-section-title',
@@ -187,12 +188,12 @@ export const MakQuickSettingsButton = GObject.registerClass(
                 { key: 'gaps-enabled', label: 'Window Gaps', default: true },
             ];
 
-            const gridBox = new St.BoxLayout({ vertical: true, style_class: 'mak-qs-toggles-grid' });
+            const gridBox = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'mak-qs-toggles-grid' });
             this._toggleButtons = {};
 
             toggleList.forEach(item => {
                 const row = new St.BoxLayout({
-                    vertical: false,
+                    orientation: Clutter.Orientation.HORIZONTAL,
                     style_class: 'mak-qs-toggle-row',
                     y_align: Clutter.ActorAlign.CENTER,
                 });
@@ -228,7 +229,7 @@ export const MakQuickSettingsButton = GObject.registerClass(
             mainBox.add_child(new St.BoxLayout({ style_class: 'mak-qs-divider' }));
 
             // ── 8. TRAFFIC LIGHT STEPPERS ──
-            const buttonsSection = new St.BoxLayout({ vertical: true, style_class: 'mak-qs-section' });
+            const buttonsSection = new St.BoxLayout({ orientation: Clutter.Orientation.VERTICAL, style_class: 'mak-qs-section' });
             buttonsSection.add_child(new St.Label({
                 text: 'TRAFFIC LIGHT CONTROLS',
                 style_class: 'mak-qs-section-title',
@@ -236,7 +237,7 @@ export const MakQuickSettingsButton = GObject.registerClass(
 
             // Button Size Stepper
             const sizeRow = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-qs-stepper-row',
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -262,7 +263,7 @@ export const MakQuickSettingsButton = GObject.registerClass(
 
             // Button Spacing Stepper
             const spaceRow = new St.BoxLayout({
-                vertical: false,
+                orientation: Clutter.Orientation.HORIZONTAL,
                 style_class: 'mak-qs-stepper-row',
                 y_align: Clutter.ActorAlign.CENTER,
             });
@@ -312,6 +313,9 @@ export const MakQuickSettingsButton = GObject.registerClass(
                 if (k === key) this._accentButtons[k].add_style_class_name('active');
                 else this._accentButtons[k].remove_style_class_name('active');
             });
+            // The design engine regenerates the GTK CSS itself when the key changes.
+            if (this._settings.get_boolean('design-engine'))
+                return;
             const script = GLib.build_filenamev([GLib.get_home_dir(), 'projects', 'mak', 'mak-app', 'theme_manager.py']);
             Util.spawnCommandLine(`python3 "${script}" --accent "${key}"`);
         }

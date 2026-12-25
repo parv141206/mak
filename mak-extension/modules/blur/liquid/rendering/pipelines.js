@@ -3,6 +3,27 @@ import Gio from 'gi://Gio';
 import { splitShader } from './shaderSource.js';
 import { uniformDeclarations } from '../shellVersion.js';
 
+// Shared across every glass: shader sources are read once, and each snippet is built once.
+// Cogl caches linked GL programs by snippet, so reusing the same Snippet objects means a
+// new menu/notification/OSD glass reuses the compiled program instead of recompiling
+// glass.frag (which stalled the compositor ~280ms per surface).
+const _sources = new Map();
+const _snippets = new Map();
+
+function _snippet(key, make) {
+    let sn = _snippets.get(key);
+    if (!sn) {
+        sn = make();
+        _snippets.set(key, sn);
+    }
+    return sn;
+}
+
+export function clearShaderCache() {
+    _sources.clear();
+    _snippets.clear();
+}
+
 export class ShaderPipelines {
     _logger;
     _shapeTexture;
@@ -24,9 +45,18 @@ export class ShaderPipelines {
                 basePath = basePath + '/modules/blur/liquid';
             }
         }
-        this._downsampleSource = await this._readFileAsync(basePath + '/shaders/downsample.frag', cancellable);
-        this._upsampleSource = await this._readFileAsync(basePath + '/shaders/upsample.frag', cancellable);
-        this._glassSource = await this._readFileAsync(basePath + '/shaders/glass.frag', cancellable);
+        const cached = _sources.get(basePath);
+        if (cached) {
+            ({ down: this._downsampleSource, up: this._upsampleSource, glass: this._glassSource } = cached);
+            return;
+        }
+        const down = await this._readFileAsync(basePath + '/shaders/downsample.frag', cancellable);
+        const up = await this._readFileAsync(basePath + '/shaders/upsample.frag', cancellable);
+        const glass = await this._readFileAsync(basePath + '/shaders/glass.frag', cancellable);
+        _sources.set(basePath, { down, up, glass });
+        this._downsampleSource = down;
+        this._upsampleSource = up;
+        this._glassSource = glass;
     }
 
     clear() {
@@ -80,18 +110,22 @@ export class ShaderPipelines {
         this.downsample = Cogl.Pipeline.new(ctx);
         configureSamplerLayer(this.downsample, 0);
         if (this._downsampleSource) {
-            const downSnippet = splitShader(this._downsampleSource, message => this._logger?.warn(message));
-            const s = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, uniformDeclarations(downSnippet.decl), null);
-            s.set_replace(downSnippet.body);
-            this.downsample.add_snippet(s);
+            this.downsample.add_snippet(_snippet('down', () => {
+                const downSnippet = splitShader(this._downsampleSource, message => this._logger?.warn(message));
+                const s = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, uniformDeclarations(downSnippet.decl), null);
+                s.set_replace(downSnippet.body);
+                return s;
+            }));
         }
         this.upsample = Cogl.Pipeline.new(ctx);
         configureSamplerLayer(this.upsample, 0);
         if (this._upsampleSource) {
-            const upSnippet = splitShader(this._upsampleSource, message => this._logger?.warn(message));
-            const s = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, uniformDeclarations(upSnippet.decl), null);
-            s.set_replace(upSnippet.body);
-            this.upsample.add_snippet(s);
+            this.upsample.add_snippet(_snippet('up', () => {
+                const upSnippet = splitShader(this._upsampleSource, message => this._logger?.warn(message));
+                const s = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, uniformDeclarations(upSnippet.decl), null);
+                s.set_replace(upSnippet.body);
+                return s;
+            }));
         }
         this.passthrough = Cogl.Pipeline.new(ctx);
         configureSamplerLayer(this.passthrough, 0);
@@ -101,7 +135,7 @@ export class ShaderPipelines {
         // weigh the whole block equally.
         this.boxDown = Cogl.Pipeline.new(ctx);
         configureSamplerLayer(this.boxDown, 0);
-        {
+        this.boxDown.add_snippet(_snippet('box', () => {
             const boxSnip = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, uniformDeclarations('uniform vec2 inv_size;\n'), null);
             boxSnip.set_replace('vec2 uv = cogl_tex_coord_in[0].st;\n' +
                 'vec4 c  = texture2D(cogl_sampler0, uv + vec2( 1.0,  1.0) * inv_size);\n' +
@@ -109,8 +143,8 @@ export class ShaderPipelines {
                 'c += texture2D(cogl_sampler0, uv + vec2(-1.0,  1.0) * inv_size);\n' +
                 'c += texture2D(cogl_sampler0, uv + vec2(-1.0, -1.0) * inv_size);\n' +
                 'cogl_color_out = c * 0.25;\n');
-            this.boxDown.add_snippet(boxSnip);
-        }
+            return boxSnip;
+        }));
         // The Gaussian pipelines depend on the blur radius and are compiled by
         // BlurRenderer when needed.
         this.composite = Cogl.Pipeline.new(ctx);
@@ -130,14 +164,16 @@ export class ShaderPipelines {
     _loadCompositeShader() {
         if (!this.composite || !this._glassSource)
             return;
-        let { decl, body } = splitShader(this._glassSource, message => this._logger?.warn(message));
-        decl = decl.replace(/uniform\s+sampler2D\s+cogl_sampler\d*\s*;[^\n]*/g, '');
-        body = body.replace(/\bcogl_sampler\b/g, 'cogl_sampler0');
-        if (this._shapeTexture)
-            decl = `#define LG_SHAPE_TEXTURE 1\n${decl}`;
-        const snippet = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, uniformDeclarations(decl), null);
-        snippet.set_replace(body);
-        this.composite.add_snippet(snippet);
+        this.composite.add_snippet(_snippet(this._shapeTexture ? 'glass-shape' : 'glass', () => {
+            let { decl, body } = splitShader(this._glassSource, message => this._logger?.warn(message));
+            decl = decl.replace(/uniform\s+sampler2D\s+cogl_sampler\d*\s*;[^\n]*/g, '');
+            body = body.replace(/\bcogl_sampler\b/g, 'cogl_sampler0');
+            if (this._shapeTexture)
+                decl = `#define LG_SHAPE_TEXTURE 1\n${decl}`;
+            const snippet = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, uniformDeclarations(decl), null);
+            snippet.set_replace(body);
+            return snippet;
+        }));
     }
 }
 

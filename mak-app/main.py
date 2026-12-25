@@ -1,1582 +1,1158 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Mak Control Center: Unified macOS Experience Manager for GNOME
-# Built with GTK 4, Libadwaita, and direct Gio/GSettings integration.
+# Mak Settings: a macOS System Settings–style control center for the Mak desktop.
+# GTK 4 + libadwaita. The window is themed by mak-design's generated stylesheet,
+# so it sticks to stock widgets and style classes; only the category icons and
+# the preview pickers carry app CSS.
 
+import math
 import os
-import sys
 import subprocess
+import sys
+
 import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gio', '2.0')
-from gi.repository import Gtk, Adw, Gio, GLib, Gdk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 from settings_bridge import MakSettingsBridge
 import theme_manager
 
-def create_spin_row(title, subtitle, lower, upper, step, val, digits=0, on_change=None):
-    """Creates a smooth, reliable Adw.SpinRow with proper digits, step, page increment, and instant updates."""
-    clean_val = round(float(val), digits) if digits > 0 else float(int(round(float(val))))
-    clean_val = max(float(lower), min(float(upper), clean_val))
-    adj = Gtk.Adjustment(
-        value=clean_val,
-        lower=float(lower),
-        upper=float(upper),
-        step_increment=float(step),
-        page_increment=float(step * 5),
-        page_size=0.0
-    )
-    row = Adw.SpinRow(title=title, subtitle=subtitle, adjustment=adj)
-    row.set_digits(digits)
-    row.set_numeric(True)
-    row.set_snap_to_ticks(False)
-    row.set_update_policy(Gtk.SpinButtonUpdatePolicy.ALWAYS)
-    row.set_value(clean_val)
-    if on_change:
-        def _on_val_changed(r, _pspec):
-            v = r.get_value()
-            if digits == 0:
-                on_change(int(round(v)))
-            else:
-                on_change(round(v, digits))
-        row.connect("notify::value", _on_val_changed)
-    return row
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+DESIGN_DIR = os.path.abspath(os.path.join(APP_DIR, "..", "mak-design"))
 
-def create_color_row(title, subtitle, cur_rgba_str, as_hex=False, on_change=None):
-    """Creates an Adw.ActionRow equipped with a native interactive Gtk.ColorDialogButton."""
-    row = Adw.ActionRow(title=title, subtitle=subtitle)
+try:  # real macOS tokens for the preview drawings, when the engine is around
+    sys.path.insert(0, DESIGN_DIR)
+    from makdesign.tokens import resolve as _resolve_tokens
+except Exception:  # pragma: no cover - previews fall back to built-in colours
+    _resolve_tokens = None
+
+# Apple's accent swatches (System Settings › Appearance), mapped to GNOME accent keys.
+ACCENTS = [
+    ("blue", "Blue", "#0088ff"),
+    ("purple", "Purple", "#a550a7"),
+    ("pink", "Pink", "#f74f9e"),
+    ("red", "Red", "#e0383e"),
+    ("orange", "Orange", "#f7821b"),
+    ("yellow", "Yellow", "#ffc600"),
+    ("green", "Green", "#62ba46"),
+    ("slate", "Graphite", "#8c8c8c"),
+]
+if _resolve_tokens:  # use the exact swatches the engine will apply
     try:
-        dialog = Gtk.ColorDialog.new()
-        dialog.set_with_alpha(not as_hex)
-        btn = Gtk.ColorDialogButton.new(dialog)
-        btn.set_valign(Gtk.Align.CENTER)
-        rgba = Gdk.RGBA()
-        fallback = "#ffffff" if as_hex else "rgba(255, 255, 255, 0.20)"
-        try:
-            if not rgba.parse(cur_rgba_str or fallback):
-                rgba.parse(fallback)
-        except Exception:
-            rgba.parse(fallback)
-        btn.set_rgba(rgba)
-        if on_change:
-            def _on_color_notify(b, p):
-                c = b.get_rgba()
-                if as_hex:
-                    r = int(round(max(0.0, min(1.0, c.red)) * 255))
-                    g = int(round(max(0.0, min(1.0, c.green)) * 255))
-                    b_val = int(round(max(0.0, min(1.0, c.blue)) * 255))
-                    on_change(f"#{r:02x}{g:02x}{b_val:02x}")
-                else:
-                    on_change(c.to_string())
-            btn.connect("notify::rgba", _on_color_notify)
-        row.add_suffix(btn)
-        row.set_activatable_widget(btn)
-    except Exception as e:
-        print(f"[UI] Error creating color row: {e}")
-    return row
+        from makdesign.tokens import APPLE_FOR_GNOME as _A4G
+        _pal = _resolve_tokens("tahoe", "light", {}).palette
+        ACCENTS = [(k, n, _pal.get(_A4G.get(k, k), c)) for k, n, c in ACCENTS]
+    except Exception:
+        pass
+ACCENT_HEX = {k: c for k, _n, c in ACCENTS}
+ACCENT_HEX["teal"] = "#00c3d0"
+
+# Category icon colours (macOS System Settings palette).
+TINTS = {
+    "gray": ("#a2a2a7", "#86868b"),
+    "graphite": ("#4a4a4f", "#1d1d1f"),
+    "blue": ("#3b9bff", "#0a74f0"),
+    "cyan": ("#5ac8fa", "#1ea7e4"),
+    "indigo": ("#7d78f0", "#5650d6"),
+    "purple": ("#c46ee6", "#9d3fcf"),
+    "green": ("#5fd47a", "#2fb350"),
+    "orange": ("#ffaa3b", "#f2841a"),
+    "red": ("#ff6b64", "#ec3b33"),
+}
+
+# tag, title, icon, tint, section
+CATEGORIES = [
+    ("general", "General", "emblem-system-symbolic", "gray", 0),
+    ("appearance", "Appearance", "preferences-desktop-appearance-symbolic", "graphite", 1),
+    ("glass", "Liquid Glass", "weather-clear-night-symbolic", "cyan", 1),
+    ("menubar", "Menu Bar", "focus-top-bar-symbolic", "blue", 1),
+    ("controlcenter", "Control Center", "view-grid-symbolic", "gray", 1),
+    ("dock", "Dock", "view-app-grid-symbolic", "indigo", 2),
+    ("windows", "Desktop & Windows", "focus-windows-symbolic", "orange", 2),
+    ("spotlight", "Spotlight", "system-search-symbolic", "purple", 2),
+    ("lock", "Lock Screen", "system-lock-screen-symbolic", "red", 2),
+]
+
+APP_CSS = """
+.mak-cat-icon { min-width: 22px; min-height: 22px; border-radius: 6px; color: #ffffff;
+  box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.08); }
+.mak-cat-icon image, .navigation-sidebar > row .mak-cat-icon image,
+.navigation-sidebar > row:selected .mak-cat-icon image { color: #ffffff; -gtk-icon-size: 14px; }
+.mak-cat-icon.large { min-width: 64px; min-height: 64px; border-radius: 15px; }
+.mak-cat-icon.large image { -gtk-icon-size: 38px; }
+%(tints)s
+.navigation-sidebar > row.mak-identity { min-height: 52px; }
+.mak-identity-name { font-weight: 600; }
+.navigation-sidebar > row .mak-row-label { font-weight: inherit; }
+
+.mak-sidebar-search { margin: 2px 10px 8px 10px; }
+
+.mak-choice, .mak-choice:hover, .mak-choice:active, .mak-choice:checked {
+  background: none; box-shadow: none; padding: 0; min-height: 0; min-width: 0; border-radius: 10px; }
+.mak-choice .mak-thumb { border-radius: 9px; outline: 3px solid transparent; outline-offset: 1px; }
+.mak-choice.selected .mak-thumb { outline-color: var(--accent-bg-color); }
+.mak-choice:focus-visible .mak-thumb { outline-color: color-mix(in srgb, var(--accent-bg-color) 50%%, transparent); }
+.mak-choice .mak-choice-title { font-weight: 500; }
+.mak-choice.selected .mak-choice-title { font-weight: 700; }
+.mak-chooser { padding: 14px 10px 10px 10px; }
+
+button.mak-accent { min-width: 18px; min-height: 18px; padding: 0; border-radius: 999px;
+  box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18); background-image: none; }
+button.mak-accent:hover { filter: brightness(1.08); }
+button.mak-accent .mak-accent-dot { min-width: 6px; min-height: 6px; border-radius: 999px; background: #ffffff; opacity: 0; }
+button.mak-accent.selected .mak-accent-dot { opacity: 1; }
+button.mak-accent.selected { box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.18), 0 0 0 2px color-mix(in srgb, currentColor 0%%, transparent); }
+%(accents)s
+
+row.spin spinbutton { background: none; box-shadow: none; outline: none; min-height: 0; padding: 0; }
+row.spin spinbutton > text { min-width: 0; min-height: 22px; margin: 0 6px 0 0; padding: 0 7px; border-radius: 6px;
+  background-color: var(--mak-field-bg, transparent); box-shadow: 0 0 0 1px var(--mak-field-border, transparent); }
+row.spin spinbutton > button { min-width: 24px; min-height: 24px; padding: 0; margin-left: 4px; border-radius: 999px; }
+.mak-hero { padding: 6px 0 14px 0; }
+.mak-scale-label { font-size: 11px; }
+.mak-page-title { font-weight: 700; }
+"""
+
+
+def _tint_css():
+    out = []
+    for name, (top, bottom) in TINTS.items():
+        out.append(".mak-cat-icon.tint-%s { background: linear-gradient(to bottom, %s, %s); }" % (name, top, bottom))
+    return "\n".join(out)
+
+
+def _accent_css():
+    return "\n".join("button.mak-accent.accent-%s { background-color: %s; }" % (k, c) for k, _n, c in ACCENTS)
+
+
+# ── drawing helpers ─────────────────────────────────────────────────────────
+
+def _rgba(spec, fallback="#808080"):
+    c = Gdk.RGBA()
+    if not spec or not c.parse(spec):
+        c.parse(fallback)
+    return c
+
+
+def _src(cr, spec, alpha=1.0):
+    c = _rgba(spec) if isinstance(spec, str) else spec
+    cr.set_source_rgba(c.red, c.green, c.blue, c.alpha * alpha)
+
+
+def _rrect(cr, x, y, w, h, r):
+    r = max(0.0, min(r, w / 2.0, h / 2.0))
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+def _shadow(cr, x, y, w, h, r, strength=0.18, spread=6):
+    for i in range(spread, 0, -1):
+        cr.set_source_rgba(0, 0, 0, strength / (spread * 1.6))
+        _rrect(cr, x - i * 0.5, y - i * 0.5 + i * 0.4, w + i, h + i, r + i * 0.5)
+        cr.fill()
+
+
+_FALLBACK = {
+    False: dict(content_bg="#ffffff", sidebar_bg="#f2f2f2", sidebar_sel="rgba(0,0,0,0.07)", label="rgba(0,0,0,0.85)",
+                label2="rgba(0,0,0,0.5)", label3="rgba(0,0,0,0.25)", tb_bg="#fafafa", separator="rgba(0,0,0,0.1)",
+                group_bg="rgba(0,0,0,0.035)", tl_close="#ff736a", tl_min="#ffcc00", tl_zoom="#19c332"),
+    True: dict(content_bg="#1e1e1e", sidebar_bg="#262628", sidebar_sel="rgba(255,255,255,0.1)", label="rgba(255,255,255,0.85)",
+               label2="rgba(255,255,255,0.55)", label3="rgba(255,255,255,0.25)", tb_bg="#2f2f31",
+               separator="rgba(255,255,255,0.1)", group_bg="rgba(255,255,255,0.05)",
+               tl_close="#ff736a", tl_min="#ffcc00", tl_zoom="#19c332"),
+}
+_token_cache = {}
+
+
+def _tokens(version, dark, accent):
+    key = (version, dark, accent)
+    if key not in _token_cache:
+        t = dict(_FALLBACK[dark])
+        t["accent"] = ACCENT_HEX.get(accent, "#0088ff")
+        if _resolve_tokens:
+            try:
+                m = _resolve_tokens(version, "dark" if dark else "light", {"accent": accent})
+                for k in list(t):
+                    v = getattr(m, k, None)
+                    if isinstance(v, str):
+                        t[k] = v
+            except Exception as e:
+                print(f"[UI] token preview fallback: {e}")
+        _token_cache[key] = t
+    return _token_cache[key]
+
+
+def _wallpaper(cr, w, h, version, dark):
+    """A soft abstract backdrop in each release's colours (drawn, not Apple's image)."""
+    if version == "mojave":
+        stops = [(0, "#0e1a33"), (0.55, "#2c3a5e"), (1, "#7a6a7f")] if dark else \
+                [(0, "#9fb6d4"), (0.5, "#d8b48c"), (1, "#a8744f")]
+    elif version == "goldengate":
+        stops = [(0, "#1d2a4a"), (0.55, "#7a3b2e"), (1, "#e08a3c")] if dark else \
+                [(0, "#f6c58a"), (0.5, "#ef8f5a"), (1, "#c0504a")]
+    else:
+        stops = [(0, "#0b1f3f"), (0.6, "#1d4f8f"), (1, "#3b83c4")] if dark else \
+                [(0, "#bfe3ff"), (0.55, "#6fb3f2"), (1, "#2f7fd6")]
+    import cairo
+    g = cairo.LinearGradient(0, 0, w * 0.4, h)
+    for off, col in stops:
+        c = _rgba(col)
+        g.add_color_stop_rgb(off, c.red, c.green, c.blue)
+    cr.set_source(g)
+    cr.paint()
+    # a gentle wave of light across the middle
+    g2 = cairo.RadialGradient(w * 0.75, h * 0.15, 0, w * 0.75, h * 0.15, w * 0.8)
+    g2.add_color_stop_rgba(0, 1, 1, 1, 0.28 if not dark else 0.12)
+    g2.add_color_stop_rgba(1, 1, 1, 1, 0)
+    cr.set_source(g2)
+    cr.paint()
+
+
+def _traffic(cr, x, y, d, gap, t):
+    for i, col in enumerate((t["tl_close"], t["tl_min"], t["tl_zoom"])):
+        _src(cr, col)
+        cr.arc(x + d / 2 + i * (d + gap), y + d / 2, d / 2, 0, 2 * math.pi)
+        cr.fill()
+
+
+def draw_version_preview(cr, w, h, version, dark, accent):
+    """Miniature macOS window showing each release's signature."""
+    t = _tokens(version, dark, accent)
+    _wallpaper(cr, w, h, version, dark)
+    gg = version in ("goldengate", "mojave")   # edge-to-edge sidebar, no floating capsules
+
+    wx, wy = w * 0.09, h * 0.12
+    ww, wh = w * 0.86, h * 0.80
+    wr = 2.5 if version == "mojave" else 9.0   # 26px (6px Mojave) corners at ~1/3 scale
+    _shadow(cr, wx, wy, ww, wh, wr, 0.35 if dark else 0.22, 7)
+    _src(cr, t["content_bg"])
+    _rrect(cr, wx, wy, ww, wh, wr)
+    cr.fill()
+    cr.save()
+    _rrect(cr, wx, wy, ww, wh, wr)
+    cr.clip()
+
+    sbw = ww * 0.33
+    tl_d, tl_gap = 4.6, 2.9
+    rows = 6
+    if not gg:
+        # Tahoe: sidebar is a floating inset card; traffic lights live inside it.
+        ins = 3.2
+        sx, sy, sw_, sh = wx + ins, wy + ins, sbw, wh - 2 * ins
+        _shadow(cr, sx, sy, sw_, sh, 6.5, 0.22 if not dark else 0.4, 5)
+        _src(cr, t["sidebar_bg"] if dark else "#f4f5f7")
+        _rrect(cr, sx, sy, sw_, sh, 6.5)
+        cr.fill()
+        _src(cr, "rgba(0,0,0,0.07)" if not dark else "rgba(255,255,255,0.10)")
+        cr.set_line_width(0.6)
+        _rrect(cr, sx + 0.3, sy + 0.3, sw_ - 0.6, sh - 0.6, 6.3)
+        cr.stroke()
+        _traffic(cr, sx + 5.5, sy + 5.5, tl_d, tl_gap, t)
+        ry = sy + 18
+        for i in range(rows):
+            if i == 1:
+                _src(cr, t["sidebar_sel"])
+                _rrect(cr, sx + 3, ry - 2.4, sw_ - 6, 9.6, 3.2)
+                cr.fill()
+            _src(cr, t["label2"])                      # monochrome glyphs
+            _rrect(cr, sx + 6, ry, 4.8, 4.8, 1.4)
+            cr.fill()
+            _src(cr, t["label3"])
+            _rrect(cr, sx + 13.5, ry + 1.2, sw_ * (0.42 if i % 2 else 0.55), 2.4, 1.2)
+            cr.fill()
+            ry += 11.5
+        cx = sx + sw_ + 5
+    else:
+        # Golden Gate: edge-to-edge sidebar, hairline divider, accent-tinted icons.
+        _src(cr, t["sidebar_bg"])
+        cr.rectangle(wx, wy, sbw + 3, wh)
+        cr.fill()
+        _src(cr, t["separator"])
+        cr.rectangle(wx + sbw + 3, wy, 0.7, wh)
+        cr.fill()
+        _traffic(cr, wx + 6.5, wy + 6.5, tl_d, tl_gap, t)
+        ry = wy + 20
+        for i in range(rows):
+            if i == 1:
+                _src(cr, t["sidebar_sel"])
+                _rrect(cr, wx + 4, ry - 2.4, sbw - 5, 9.6, 3.2)
+                cr.fill()
+            _src(cr, t["accent"])
+            _rrect(cr, wx + 7, ry, 4.8, 4.8, 1.4)
+            cr.fill()
+            _src(cr, t["label3"])
+            _rrect(cr, wx + 14.5, ry + 1.2, sbw * (0.42 if i % 2 else 0.55), 2.4, 1.2)
+            cr.fill()
+            ry += 11.5
+        cx = wx + sbw + 8
+
+    right = wx + ww - 5
+    ty = wy + 5
+    if not gg:
+        # glass capsules float over the content
+        def capsule(x, wd):
+            _shadow(cr, x, ty, wd, 9.5, 4.75, 0.08 if not dark else 0.2, 3)
+            _src(cr, t["tb_bg"])
+            _rrect(cr, x, ty, wd, 9.5, 4.75)
+            cr.fill()
+            _src(cr, "rgba(255,255,255,0.7)" if not dark else "rgba(255,255,255,0.10)")
+            cr.set_line_width(0.5)
+            _rrect(cr, x + 0.25, ty + 0.25, wd - 0.5, 9.0, 4.5)
+            cr.stroke()
+        capsule(cx, 17)                                   # back / forward
+        for k in range(2):
+            _src(cr, t["label2"])
+            cr.arc(cx + 5 + k * 7, ty + 4.75, 1.3, 0, 2 * math.pi)
+            cr.fill()
+        _src(cr, t["label"])
+        _rrect(cr, cx + 21, ty + 3.6, 18, 2.4, 1.2)
+        cr.fill()
+        capsule(right - 9.5, 9.5)
+        capsule(right - 37, 24)
+        for k in range(3):
+            _src(cr, t["label2"])
+            cr.arc(right - 31 + k * 6.3, ty + 4.75, 1.3, 0, 2 * math.pi)
+            cr.fill()
+        _src(cr, t["label2"])
+        cr.arc(right - 4.75, ty + 4.75, 1.3, 0, 2 * math.pi)
+        cr.fill()
+        content_top = ty + 15
+    else:
+        # one uniform toolbar: identical borderless items on a hairline-ruled bar
+        bar_h = 15.5
+        _src(cr, t["separator"])
+        cr.rectangle(wx + sbw + 3.7, wy + bar_h, ww - sbw, 0.6)
+        cr.fill()
+        _src(cr, t["label"])
+        _rrect(cr, cx, wy + 6.2, 20, 2.6, 1.3)
+        cr.fill()
+        for k in range(5):
+            x = right - 6 - k * 10
+            _src(cr, t["group_bg"])
+            _rrect(cr, x - 3.8, wy + 3.8, 7.6, 7.6, 2.2)
+            cr.fill()
+            _src(cr, t["label2"])
+            cr.arc(x, wy + 7.6, 1.4, 0, 2 * math.pi)
+            cr.fill()
+        content_top = wy + bar_h + 5
+
+    # content: two grouped-form cards
+    gx, gw = cx, right - cx
+    for gh in (16, 22):
+        _src(cr, t["group_bg"])
+        _rrect(cr, gx, content_top, gw, gh, 4)
+        cr.fill()
+        for line in range(int(gh // 8)):
+            yy = content_top + 4.5 + line * 8
+            _src(cr, t["label3"])
+            _rrect(cr, gx + 4, yy, gw * 0.35, 2.2, 1.1)
+            cr.fill()
+            _src(cr, t["accent"] if line == 0 else t["label3"])
+            _rrect(cr, gx + gw - 11, yy - 0.8, 7.5, 4, 2)
+            cr.fill()
+        content_top += gh + 5
+    cr.restore()
+    # hairline window border
+    _src(cr, "rgba(0,0,0,0.25)" if not dark else "rgba(255,255,255,0.18)")
+    cr.set_line_width(0.5)
+    _rrect(cr, wx + 0.25, wy + 0.25, ww - 0.5, wh - 0.5, wr)
+    cr.stroke()
+
+
+def draw_appearance_preview(cr, w, h, mode, version, accent):
+    """Light / Dark / Auto thumbnails, like macOS's appearance picker."""
+    def one(dark):
+        t = _tokens(version, dark, accent)
+        _wallpaper(cr, w, h, version, dark)
+        wx, wy, ww, wh = w * 0.16, h * 0.2, w * 0.84, h * 0.8
+        _src(cr, t["content_bg"])
+        _rrect(cr, wx, wy, ww + 8, wh + 8, 6)
+        cr.fill()
+        _src(cr, t["sidebar_bg"])
+        cr.save()
+        _rrect(cr, wx, wy, ww + 8, wh + 8, 6)
+        cr.clip()
+        cr.rectangle(wx, wy, ww * 0.34, wh + 8)
+        cr.fill()
+        cr.restore()
+        _traffic(cr, wx + 5, wy + 5, 4, 2.6, t)
+        _src(cr, t["accent"])
+        _rrect(cr, wx + ww * 0.44, wy + 8, ww * 0.3, 6, 3)
+        cr.fill()
+        for i in range(3):
+            _src(cr, t["label3"])
+            _rrect(cr, wx + 5, wy + 16 + i * 7, ww * 0.2, 2.4, 1.2)
+            cr.fill()
+            _rrect(cr, wx + ww * 0.44, wy + 19 + i * 7, ww * 0.45, 2.4, 1.2)
+            cr.fill()
+
+    if mode == "auto":
+        cr.save()
+        cr.move_to(0, 0); cr.line_to(w * 0.62, 0); cr.line_to(w * 0.38, h); cr.line_to(0, h); cr.close_path()
+        cr.clip()
+        one(False)
+        cr.restore()
+        cr.save()
+        cr.move_to(w * 0.62, 0); cr.line_to(w, 0); cr.line_to(w, h); cr.line_to(w * 0.38, h); cr.close_path()
+        cr.clip()
+        one(True)
+        cr.restore()
+    else:
+        one(mode == "dark")
+
+
+# ── window ──────────────────────────────────────────────────────────────────
 
 class MakAppWindow(Adw.ApplicationWindow):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.set_title("Mak Control Center")
-        self.set_default_size(980, 740)
+        self.set_title("Mak Settings")
+        self.set_default_size(860, 620)
+        self.set_size_request(360, 400)
         self.set_icon_name("mak-app")
 
         self.bridge = MakSettingsBridge()
+        self.iface = Gio.Settings.new("org.gnome.desktop.interface")
+        self._index = []           # (tag, searchable text)
+        self._history, self._hist_pos, self._navigating = [], -1, False
+        self._previews = []
+        self._legacy_widgets = []
         self._build_ui()
 
+        Adw.StyleManager.get_default().connect("notify::dark", lambda *a: self._redraw_previews())
+        self.iface.connect("changed::accent-color", lambda *a: self._on_accent_changed_externally())
+
+    # ── layout ──────────────────────────────────────────────────────────
     def _build_ui(self):
         self.toast_overlay = Adw.ToastOverlay()
         self.set_content(self.toast_overlay)
 
-        toolbar_view = Adw.ToolbarView()
-        self.toast_overlay.set_child(toolbar_view)
+        self.split = Adw.NavigationSplitView()
+        self.split.set_min_sidebar_width(215)
+        self.split.set_max_sidebar_width(215)
+        self.split.set_sidebar_width_fraction(0.25)
+        self.toast_overlay.set_child(self.split)
 
-        header = Adw.HeaderBar()
-        title = Adw.WindowTitle(title="Mak", subtitle="macOS Desktop Suite")
-        header.set_title_widget(title)
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 560sp"))
+        bp.add_setter(self.split, "collapsed", True)
+        self.add_breakpoint(bp)
 
-        export_btn = Gtk.Button()
-        export_btn.set_icon_name("document-save-symbolic")
-        export_btn.set_tooltip_text("Export Mak Settings to JSON file")
-        export_btn.add_css_class("flat")
-        export_btn.connect("clicked", lambda *a: self._on_export_settings())
-        header.pack_end(export_btn)
+        # sidebar
+        side_tv = Adw.ToolbarView()
+        side_hb = Adw.HeaderBar()
+        side_hb.set_show_title(False)
+        side_tv.add_top_bar(side_hb)
 
-        import_btn = Gtk.Button()
-        import_btn.set_icon_name("document-open-symbolic")
-        import_btn.set_tooltip_text("Import Mak Settings from JSON file")
-        import_btn.add_css_class("flat")
-        import_btn.connect("clicked", lambda *a: self._on_import_settings())
-        header.pack_end(import_btn)
-
-        reset_btn = Gtk.Button(label="Reset Defaults")
-        reset_btn.set_icon_name("edit-undo-symbolic")
-        reset_btn.set_tooltip_text("Reset all settings across Mak to curated macOS authentic defaults")
-        reset_btn.add_css_class("flat")
-        reset_btn.connect("clicked", lambda *a: self._on_reset_to_defaults())
-        header.pack_end(reset_btn)
-
-        toolbar_view.add_top_bar(header)
-
-        split_view = Adw.NavigationSplitView()
-        split_view.set_min_sidebar_width(220)
-        split_view.set_max_sidebar_width(280)
-        toolbar_view.set_content(split_view)
-
-        # Sidebar
-        sidebar_page = Adw.NavigationPage(title="Navigation")
-        sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        sidebar_box.set_margin_top(12)
-        sidebar_box.set_margin_bottom(12)
-        sidebar_box.set_margin_start(12)
-        sidebar_box.set_margin_end(12)
+        side_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.search = Gtk.SearchEntry(placeholder_text="Search")
+        self.search.add_css_class("mak-sidebar-search")
+        self.search.connect("search-changed", self._on_search)
+        self.search.connect("activate", self._on_search_activate)
+        self.search.set_key_capture_widget(self)
+        side_box.append(self.search)
 
         self.nav_list = Gtk.ListBox()
         self.nav_list.add_css_class("navigation-sidebar")
-        sidebar_box.append(self.nav_list)
-        sidebar_page.set_child(sidebar_box)
-        split_view.set_sidebar(sidebar_page)
-
-        # Content stack
-        content_page = Adw.NavigationPage(title="Settings")
-        self.stack = Adw.ViewStack()
-        content_page.set_child(self.stack)
-        split_view.set_content(content_page)
-
-        # Build Comprehensive Settings Pages
-        self._build_all_pages()
-
+        self.nav_list.set_header_func(self._nav_header)
+        self.nav_list.set_filter_func(self._nav_filter)
         self.nav_list.connect("row-selected", self._on_nav_selected)
-        first_row = self.nav_list.get_row_at_index(0)
-        if first_row:
-            self.nav_list.select_row(first_row)
+        self.nav_list.connect("row-activated", lambda *a: self.split.set_show_content(True))
+        scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        scroller.set_child(self.nav_list)
+        side_box.append(scroller)
+        side_tv.set_content(side_box)
+        self.split.set_sidebar(Adw.NavigationPage(title="Mak Settings", child=side_tv))
 
-    def _build_all_pages(self):
-        self._build_overview_page()
-        self._build_dock_page()
-        self._build_topbar_page()
-        self._build_spotlight_page()
-        self._build_windows_page()
-        self._build_blur_page()
-        self._build_tinting_page()
-        self._build_theme_page()
-        self._build_system_page()
+        # content
+        content_tv = Adw.ToolbarView()
+        content_hb = Adw.HeaderBar()
+        content_hb.set_title_widget(Gtk.Box())
+        nav_box = Gtk.Box()
+        nav_box.add_css_class("linked")
+        self.back_btn = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="Back")
+        self.fwd_btn = Gtk.Button(icon_name="go-next-symbolic", tooltip_text="Forward")
+        self.back_btn.connect("clicked", lambda *a: self._go_history(-1))
+        self.fwd_btn.connect("clicked", lambda *a: self._go_history(1))
+        nav_box.append(self.back_btn)
+        nav_box.append(self.fwd_btn)
+        content_hb.pack_start(nav_box)
+        self.page_title = Gtk.Label(label="")
+        self.page_title.add_css_class("heading")
+        self.page_title.add_css_class("mak-page-title")
+        content_hb.pack_start(self.page_title)
+        content_tv.add_top_bar(content_hb)
 
-    def _reload_all_pages(self):
-        cur_tag = self.stack.get_visible_child_name()
-        while child := self.stack.get_first_child():
-            self.stack.remove(child)
-        while row := self.nav_list.get_first_child():
-            self.nav_list.remove(row)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
+        content_tv.set_content(self.stack)
+        self.content_page = Adw.NavigationPage(title="General", child=content_tv)
+        self.split.set_content(self.content_page)
 
+        self._build_sidebar()
         self._build_all_pages()
+        self._select_tag("appearance")
+        self.set_focus(None)
+        GLib.idle_add(lambda: self.nav_list.grab_focus() and False)
 
-        if cur_tag:
-            self.stack.set_visible_child_name(cur_tag)
-            idx = 0
-            while True:
-                row = self.nav_list.get_row_at_index(idx)
-                if not row:
+    def _build_sidebar(self):
+        self._rows = {}
+        ident = Gtk.ListBoxRow()
+        ident.add_css_class("mak-identity")
+        ident.tag = "general"
+        ident.section = -1
+        box = Gtk.Box(spacing=10, margin_top=4, margin_bottom=4)
+        logo = Gtk.Image.new_from_icon_name("mak-app")
+        logo.set_pixel_size(36)
+        box.append(logo)
+        txt = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        name = Gtk.Label(label="Mak", xalign=0)
+        name.add_css_class("mak-identity-name")
+        sub = Gtk.Label(label="macOS for GNOME", xalign=0)
+        sub.add_css_class("caption")
+        sub.add_css_class("dimmed")
+        txt.append(name)
+        txt.append(sub)
+        box.append(txt)
+        ident.set_child(box)
+        ident.search_text = "mak about version"
+        self.nav_list.append(ident)
+
+        for tag, title, icon, tint, section in CATEGORIES:
+            row = Gtk.ListBoxRow()
+            row.tag, row.section, row.search_text = tag, section, title.lower()
+            box = Gtk.Box(spacing=8)
+            box.append(self._cat_icon(icon, tint))
+            lbl = Gtk.Label(label=title, xalign=0, hexpand=True)
+            lbl.add_css_class("mak-row-label")
+            box.append(lbl)
+            row.set_child(box)
+            self._rows[tag] = row
+            self.nav_list.append(row)
+
+    @staticmethod
+    def _cat_icon(icon, tint, large=False):
+        holder = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, hexpand=False, vexpand=False)
+        holder.add_css_class("mak-cat-icon")
+        holder.add_css_class("tint-" + tint)
+        if large:
+            holder.add_css_class("large")
+        img = Gtk.Image.new_from_icon_name(icon)
+        img.set_hexpand(True)
+        img.set_vexpand(True)
+        img.set_halign(Gtk.Align.CENTER)
+        img.set_valign(Gtk.Align.CENTER)
+        holder.append(img)
+        return holder
+
+    def _nav_header(self, row, before):
+        if before is None or getattr(before, "section", 0) == getattr(row, "section", 0):
+            row.set_header(None)
+            return
+        spacer = Gtk.Box()
+        spacer.set_size_request(-1, 12)
+        row.set_header(spacer)
+
+    # ── search ──────────────────────────────────────────────────────────
+    def _matches(self, tag, q):
+        row = self._rows.get(tag)
+        if row is not None and q in row.search_text:
+            return True
+        return any(t == tag and q in text for t, text in self._index)
+
+    def _nav_filter(self, row):
+        q = self.search.get_text().strip().lower()
+        if not q:
+            return True
+        if row.section == -1:
+            return q in row.search_text
+        return self._matches(row.tag, q)
+
+    def _on_search(self, entry):
+        self.nav_list.invalidate_filter()
+        self.nav_list.invalidate_headers()
+        q = entry.get_text().strip().lower()
+        cur = self.stack.get_visible_child_name()
+        if q and cur and not self._matches(cur, q):
+            for tag, *_ in CATEGORIES:
+                if self._matches(tag, q):
+                    self._select_tag(tag)
                     break
-                if getattr(row, "tag", None) == cur_tag:
-                    self.nav_list.select_row(row)
-                    break
-                idx += 1
 
-    def _on_reset_to_defaults(self):
-        self.bridge.reset_to_macos_defaults()
-        self._reload_all_pages()
-        toast = Adw.Toast.new("Restored authentic macOS recommended defaults across all systems!")
-        toast.set_timeout(3)
-        self.toast_overlay.add_toast(toast)
+    def _on_search_activate(self, entry):
+        self.split.set_show_content(True)
 
-    def _add_nav_item(self, tag, title, icon_name):
-        row = Adw.ActionRow(title=title)
-        icon = Gtk.Image.new_from_icon_name(icon_name)
-        row.add_prefix(icon)
-        row.tag = tag
-        self.nav_list.append(row)
+    # ── navigation ──────────────────────────────────────────────────────
+    def _select_tag(self, tag):
+        row = self._rows.get(tag)
+        if row is not None:
+            self.nav_list.select_row(row)
 
     def _on_nav_selected(self, listbox, row):
-        if row and hasattr(row, "tag"):
-            self.stack.set_visible_child_name(row.tag)
+        if row is None:
+            return
+        tag = row.tag
+        if row.section == -1:
+            self.nav_list.unselect_row(row)
+            self._select_tag("general")
+            return
+        self.stack.set_visible_child_name(tag)
+        title = next(t for k, t, *_ in CATEGORIES if k == tag)
+        self.page_title.set_label(title)
+        self.content_page.set_title(title)
+        if not self._navigating:
+            del self._history[self._hist_pos + 1:]
+            if not self._history or self._history[-1] != tag:
+                self._history.append(tag)
+            self._hist_pos = len(self._history) - 1
+        self._update_history_buttons()
 
-    # ── 1. OVERVIEW & MAC EXPERIENCE ──────────────────────────────────────
-    def _build_overview_page(self):
+    def _go_history(self, step):
+        pos = self._hist_pos + step
+        if 0 <= pos < len(self._history):
+            self._hist_pos = pos
+            self._navigating = True
+            self._select_tag(self._history[pos])
+            self._navigating = False
+        self._update_history_buttons()
+
+    def _update_history_buttons(self):
+        self.back_btn.set_sensitive(self._hist_pos > 0)
+        self.fwd_btn.set_sensitive(self._hist_pos < len(self._history) - 1)
+
+    # ── row helpers ─────────────────────────────────────────────────────
+    def _page(self, tag):
         page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "overview", "Overview", "preferences-system-symbolic")
-        self._add_nav_item("overview", "Overview", "preferences-system-symbolic")
-
-        # Hero Branding Card with Mak App Logo
-        hero_group = Adw.PreferencesGroup()
-        page.add(hero_group)
-
-        hero_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20)
-        hero_box.set_margin_top(12)
-        hero_box.set_margin_bottom(12)
-        hero_box.set_margin_start(16)
-        hero_box.set_margin_end(16)
-
-        logo_img = Gtk.Image.new_from_icon_name("mak-app")
-        logo_img.set_pixel_size(72)
-        hero_box.append(logo_img)
-
-        info_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        info_box.set_valign(Gtk.Align.CENTER)
-
-        app_title = Gtk.Label(label="Mak")
-        app_title.set_xalign(0.0)
-        app_title.add_css_class("title-1")
-        info_box.append(app_title)
-
-        app_sub = Gtk.Label(label="Unified macOS Experience Suite for GNOME")
-        app_sub.set_xalign(0.0)
-        app_sub.add_css_class("body")
-        app_sub.add_css_class("dim-label")
-        info_box.append(app_sub)
-
-        hero_box.append(info_box)
-        hero_group.add(hero_box)
-
-        status_group = Adw.PreferencesGroup(title="macOS Desktop Suite Status")
-        page.add(status_group)
-
-        banner = Adw.Banner(title="All Mak systems are synchronized and running conflict-free.")
-        banner.set_revealed(True)
-        status_group.add(banner)
-
-        master_switch = Adw.SwitchRow(
-            title="Mak macOS Desktop Suite",
-            subtitle="Unified engine powering Dock, Menu Bar, Spotlight, Window Gaps, and Corners"
-        )
-        master_switch.set_active(True)
-        status_group.add(master_switch)
-
-        presets_group = Adw.PreferencesGroup(
-            title="Curated macOS Presets",
-            description="Apply curated macOS desktop configurations in one click:"
-        )
-        page.add(presets_group)
-
-        p1_row = Adw.ActionRow(
-            title="Restore macOS Defaults",
-            subtitle="Reset Dock, Menu Bar, Spotlight, Corners, Gaps, Liquid Glass, and Sonoma Graphite theme to optimal defaults"
-        )
-        btn1 = Gtk.Button(label="Reset Everything")
-        btn1.add_css_class("suggested-action")
-        btn1.add_css_class("pill")
-        btn1.connect("clicked", lambda *a: self._on_reset_to_defaults())
-        p1_row.add_suffix(btn1)
-        presets_group.add(p1_row)
-
-        comp_group = Adw.PreferencesGroup(title="Integrated Engines Status")
-        page.add(comp_group)
-
-        modules = [
-            ("AquaDockPro Engine", "Dynamic spring magnification, genie minimization, fan stacks", self.bridge.get_dock_enabled, self.bridge.set_dock_enabled),
-            ("Top Menu Bar and Island", "Apple menu, active app title, Bluetooth battery, and media pill", self.bridge.get_topbar_enabled, self.bridge.set_topbar_enabled),
-            ("Spotlight Command Bar", "Fuzzy search, app indexing, math evaluations, and file queries", self.bridge.get_spotlight_enabled, self.bridge.set_spotlight_enabled),
-            ("Window Management Gaps", "Dynamic outer screen padding on tiled and maximized windows", self.bridge.get_gaps_enabled, self.bridge.set_gaps_enabled),
-            ("Continuous Rounded Corners", "GPU squircle anti-aliasing and depth shadows", self.bridge.get_corners_enabled, self.bridge.set_corners_enabled),
-            ("Liquid Glass Blur Engine", "GPU-accelerated Snell-law refraction, dispersion, and Gaussian blur", self.bridge.get_blur_enabled, self.bridge.set_blur_enabled),
-        ]
-
-        for title, sub, getter, setter in modules:
-            sw = Adw.SwitchRow(title=title, subtitle=sub)
-            sw.set_active(getter())
-            sw.connect("notify::active", lambda s, p, fn=setter: fn(s.get_active()))
-            comp_group.add(sw)
-
-    # ── 2. DOCK SETTINGS ──────────────────────────────────────────────────
-    def _build_dock_page(self):
-        page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "dock", "Dock", "user-desktop-symbolic")
-        self._add_nav_item("dock", "Dock", "user-desktop-symbolic")
-
-        # Group: Master Switch
-        top_group = Adw.PreferencesGroup(title="macOS Aqua Dock")
-        page.add(top_group)
-
-        dock_en = Adw.SwitchRow(title="Enable Aqua Dock", subtitle="Activate macOS-style floating dock")
-        dock_en.set_active(self.bridge.get_dock_enabled())
-        dock_en.connect("notify::active", lambda s, p: self.bridge.set_dock_enabled(s.get_active()))
-        top_group.add(dock_en)
-
-        # Group: Geometry & Alignment
-        geom_group = Adw.PreferencesGroup(title="Dock Geometry and Layout")
-        page.add(geom_group)
-
-        pos_row = Adw.ComboRow(title="Screen Edge Position")
-        pos_row.set_model(Gtk.StringList.new(["Bottom", "Left", "Right", "Top"]))
-        cur_pos = self.bridge.get_dock_position()
-        pos_map = {"bottom": 0, "left": 1, "right": 2, "top": 3}
-        pos_row.set_selected(pos_map.get(cur_pos, 0))
-        pos_row.connect("notify::selected", lambda r, p: self.bridge.set_dock_position(["bottom", "left", "right", "top"][r.get_selected()]))
-        geom_group.add(pos_row)
-
-        align_row = Adw.ComboRow(title="Alignment along Edge")
-        align_row.set_model(Gtk.StringList.new(["Center", "Start", "End"]))
-        cur_align = self.bridge.get_dock_alignment()
-        align_idx = 0 if cur_align == "center" else (1 if cur_align == "start" else 2)
-        align_row.set_selected(align_idx)
-        align_row.connect("notify::selected", lambda r, p: self.bridge.set_dock_alignment(["center", "start", "end"][r.get_selected()]))
-        geom_group.add(align_row)
-
-        geom_group.add(create_spin_row("Resting Icon Size", "Base icon diameter in pixels", 24, 128, 4, self.bridge.get_icon_size(), digits=0, on_change=self.bridge.set_icon_size))
-        geom_group.add(create_spin_row("Icon Spacing", "Horizontal gap between neighboring icons", 0, 48, 2, self.bridge.get_icon_spacing(), digits=0, on_change=self.bridge.set_icon_spacing))
-        geom_group.add(create_spin_row("Edge Floating Margin", "Floating gap between dock and monitor edge", 0, 24, 1, self.bridge.get_edge_margin(), digits=0, on_change=self.bridge.set_edge_margin))
-        geom_group.add(create_spin_row("Overall Dock Scale", "Scale multiplier for icons, padding, and pill", 0.5, 2.0, 0.05, self.bridge.get_dock_scale(), digits=2, on_change=self.bridge.set_dock_scale))
-
-        shrink_row = Adw.SwitchRow(title="Auto Shrink to Fit", subtitle="Automatically downscale when dock would overflow display")
-        shrink_row.set_active(self.bridge.get_auto_shrink())
-        shrink_row.connect("notify::active", lambda s, p: self.bridge.set_auto_shrink(s.get_active()))
-        geom_group.add(shrink_row)
-
-        multi_mon = Adw.SwitchRow(title="Show Dock on All Monitors", subtitle="Render independent docks on every connected display")
-        multi_mon.set_active(self.bridge.get_multi_monitor())
-        multi_mon.connect("notify::active", lambda s, p: self.bridge.set_multi_monitor(s.get_active()))
-        geom_group.add(multi_mon)
-
-        iso_mon = Adw.SwitchRow(title="Isolate Monitors", subtitle="Only display running windows on that specific monitor's dock")
-        iso_mon.set_active(self.bridge.get_isolate_monitors())
-        iso_mon.connect("notify::active", lambda s, p: self.bridge.set_isolate_monitors(s.get_active()))
-        geom_group.add(iso_mon)
-
-        iso_ws = Adw.SwitchRow(title="Isolate Workspaces", subtitle="Only show running applications from active workspace")
-        iso_ws.set_active(self.bridge.get_isolate_workspaces())
-        iso_ws.connect("notify::active", lambda s, p: self.bridge.set_isolate_workspaces(s.get_active()))
-        geom_group.add(iso_ws)
-
-        # Group: Magnification & Physics
-        phys_group = Adw.PreferencesGroup(title="Magnification and Physics Engine")
-        page.add(phys_group)
-
-        phys_group.add(create_spin_row("Peak Magnification Multiplier", "Peak magnification factor directly under cursor (e.g. 2.6x)", 1.0, 3.5, 0.1, self.bridge.get_magnification(), digits=1, on_change=self.bridge.set_magnification))
-        phys_group.add(create_spin_row("Magnification Spread Radius", "Gaussian zoom propagation distance in pixels", 40, 500, 10, self.bridge.get_zoom_range(), digits=0, on_change=self.bridge.set_zoom_range))
-        phys_group.add(create_spin_row("Magnification Curve Shape", "Sharpness of zoom falloff curve (higher = sharper peak)", 0.5, 5.0, 0.1, self.bridge.get_magnification_curve(), digits=1, on_change=self.bridge.set_magnification_curve))
-        phys_group.add(create_spin_row("Spring Tension", "Physics stiffness for magnification and bounce animations", 0.1, 1.0, 0.05, self.bridge.get_spring_tension(), digits=2, on_change=self.bridge.set_spring_tension))
-        phys_group.add(create_spin_row("Spring Damping", "Physics damping factor (1.0 = critically damped without overshoot)", 0.2, 1.0, 0.05, self.bridge.get_spring_damping(), digits=2, on_change=self.bridge.set_spring_damping))
-        phys_group.add(create_spin_row("Hover Icon Lift", "Vertical displacement in pixels when hovered", 0, 24, 2, self.bridge.get_hover_lift(), digits=0, on_change=self.bridge.set_hover_lift))
-        phys_group.add(create_spin_row("App Launch Bounce Height", "Peak launch bounce elevation in pixels (0 disables bounce)", 0, 80, 5, self.bridge.get_bounce_height(), digits=0, on_change=self.bridge.set_bounce_height))
-        phys_group.add(create_spin_row("Bounce Decay Factor", "Energy retention per hop (higher = gentler, longer bounces)", 0.30, 0.95, 0.05, self.bridge.get_bounce_decay(), digits=2, on_change=self.bridge.set_bounce_decay))
-
-        # Group: Glass Pill & Appearance
-        pill_group = Adw.PreferencesGroup(title="Glass Pill and Surface Appearance")
-        page.add(pill_group)
-
-        pill_group.add(create_spin_row("Dock Pill Corner Radius", "Curvature rounding radius for dock background", 0, 40, 1, self.bridge.get_dock_radius(), digits=0, on_change=self.bridge.set_dock_radius))
-        pill_group.add(create_spin_row("Glass Pill Opacity", "Background translucency factor (0 = fully transparent)", 0.0, 1.0, 0.05, self.bridge.get_dock_opacity(), digits=2, on_change=self.bridge.set_dock_opacity))
-        
-        sw_dock_glass = Adw.SwitchRow(title="Dock Liquid Glass Shader", subtitle="Enable real-time Snell-law optical refraction and Gaussian blur for the dock")
-        sw_dock_glass.set_active(self.bridge.get_dock_liquid_glass())
-        sw_dock_glass.connect("notify::active", lambda s, p: self.bridge.set_dock_liquid_glass(s.get_active()))
-        pill_group.add(sw_dock_glass)
-
-        pill_group.add(create_spin_row("Dock Blur Radius", "Adjust Gaussian blur radius directly inside the dock liquid glass engine", 0, 60, 1, self.bridge.get_dock_blur_radius(), digits=0, on_change=self.bridge.set_dock_blur_radius))
-        pill_group.add(create_spin_row("Dock Glass Tint Strength", "Translucent tint strength applied to dock liquid glass", 0.0, 1.0, 0.02, self.bridge.get_dock_tint_strength(), digits=2, on_change=self.bridge.set_dock_tint_strength))
-        pill_group.add(create_color_row("Dock Glass Tint Color", "Tint color layered within the dock liquid glass", self.bridge.get_dock_tint_color(), on_change=self.bridge.set_dock_tint_color))
-        pill_group.add(create_spin_row("Dock Glass Brightness", "Luminance multiplier for the dock liquid glass surface", 0.5, 1.5, 0.05, self.bridge.get_dock_brightness(), digits=2, on_change=self.bridge.set_dock_brightness))
-        pill_group.add(create_spin_row("Dock Glass Saturation", "Color saturation enhancement under the dock", 0.5, 2.5, 0.05, self.bridge.get_dock_saturation(), digits=2, on_change=self.bridge.set_dock_saturation))
-        pill_group.add(create_spin_row("Refraction Edge Bending", "Physical Snell-law optical bending scale along dock glass curved rim", 0.0, 1.0, 0.02, self.bridge.get_dock_edge_bending(), digits=2, on_change=self.bridge.set_dock_edge_bending))
-        pill_group.add(create_spin_row("Level of Glass (Thickness and Depth)", "Material optical density, refraction depth, and frosted translucency level", 0.0, 1.0, 0.02, self.bridge.get_dock_glass_level(), digits=2, on_change=self.bridge.set_dock_glass_level))
-        pill_group.add(create_spin_row("Pill Border Outline Width", "Glass border stroke thickness in pixels", 0, 6, 1, self.bridge.get_dock_border_width(), digits=0, on_change=self.bridge.set_dock_border_width))
-        pill_group.add(create_color_row("Dock Border Outline Color", "Customize color and transparency of the dock glass border outline", self.bridge.get_dock_border_color(), on_change=self.bridge.set_dock_border_color))
-
-        thick_auto = Adw.SwitchRow(title="Auto Pill Thickness", subtitle="Scale pill height automatically with resting icon size")
-        thick_auto.set_active(self.bridge.get_pill_thickness_auto())
-        thick_auto.connect("notify::active", lambda s, p: self.bridge.set_pill_thickness_auto(s.get_active()))
-        pill_group.add(thick_auto)
-
-        pill_group.add(create_spin_row("Custom Pill Thickness", "Explicit dock pill depth when auto thickness is disabled", 36, 120, 4, self.bridge.get_pill_thickness(), digits=0, on_change=self.bridge.set_pill_thickness))
-
-        # Group: Autohide & Pressure
-        hide_group = Adw.PreferencesGroup(title="Autohide and Screen Edge Pressure")
-        page.add(hide_group)
-
-        hide_row = Adw.ComboRow(title="Autohide Behavior")
-        hide_row.set_model(Gtk.StringList.new(["Never (Always Visible)", "Window Overlap (Intellihide)", "Always Autohide"]))
-        cur_hide = self.bridge.get_autohide_mode()
-        hide_idx = 0 if cur_hide == "never" else (1 if cur_hide == "dodge" else 2)
-        hide_row.set_selected(hide_idx)
-        hide_row.connect("notify::selected", lambda r, p: self.bridge.set_autohide_mode(["never", "dodge", "always"][r.get_selected()]))
-        hide_group.add(hide_row)
-
-        hide_group.add(create_spin_row("Autohide Delay", "Milliseconds before dock hides after pointer leaves", 0, 2000, 50, self.bridge.get_hide_delay(), digits=0, on_change=self.bridge.set_hide_delay))
-        hide_group.add(create_spin_row("Edge Reveal Pressure", "Pressure barrier threshold in ms (0 = instant appearance)", 0, 1000, 25, self.bridge.get_reveal_pressure(), digits=0, on_change=self.bridge.set_reveal_pressure))
-
-        handle_row = Adw.SwitchRow(title="Show Autohide Edge Handle", subtitle="Keep subtle dock glass border visible when hidden")
-        handle_row.set_active(self.bridge.get_autohide_handle())
-        handle_row.connect("notify::active", lambda s, p: self.bridge.set_autohide_handle(s.get_active()))
-        hide_group.add(handle_row)
-
-        dwell_row = Adw.SwitchRow(title="Pressure Sense Dwell", subtitle="Pointer must linger on screen edge before revealing")
-        dwell_row.set_active(self.bridge.get_pressure_sense())
-        dwell_row.connect("notify::active", lambda s, p: self.bridge.set_pressure_sense(s.get_active()))
-        hide_group.add(dwell_row)
-
-        # Group: Click Actions
-        click_group = Adw.PreferencesGroup(title="Click and Interaction Actions")
-        page.add(click_group)
-
-        c2m = Adw.SwitchRow(title="Click Focused App to Minimize", subtitle="Clicking already focused app icon minimizes its windows")
-        c2m.set_active(self.bridge.get_click_to_minimize())
-        c2m.connect("notify::active", lambda s, p: self.bridge.set_click_to_minimize(s.get_active()))
-        click_group.add(c2m)
-
-        l_act = Adw.ComboRow(title="Primary Left Click Action")
-        l_act.set_model(Gtk.StringList.new(["Smart Activate", "Minimize", "Cycle Windows", "Live Previews", "Do Nothing"]))
-        cur_l = self.bridge.get_left_click_action()
-        l_map = {"smart": 0, "minimize": 1, "cycle": 2, "preview": 3, "nothing": 4}
-        l_act.set_selected(l_map.get(cur_l, 0))
-        l_act.connect("notify::selected", lambda r, p: self.bridge.set_left_click_action(["smart", "minimize", "cycle", "preview", "nothing"][r.get_selected()]))
-        click_group.add(l_act)
-
-        m_act = Adw.ComboRow(title="Middle Click Action")
-        m_act.set_model(Gtk.StringList.new(["New Window", "Smart Activate", "Do Nothing"]))
-        cur_m = self.bridge.get_middle_click_action()
-        m_map = {"new-window": 0, "smart": 1, "nothing": 2}
-        m_act.set_selected(m_map.get(cur_m, 0))
-        m_act.connect("notify::selected", lambda r, p: self.bridge.set_middle_click_action(["new-window", "smart", "nothing"][r.get_selected()]))
-        click_group.add(m_act)
-
-        s_act = Adw.ComboRow(title="Scroll Wheel Action")
-        s_act.set_model(Gtk.StringList.new(["Minimize and Restore", "Cycle Windows", "Do Nothing"]))
-        cur_s = self.bridge.get_scroll_action()
-        s_map = {"minimize-restore": 0, "cycle": 1, "nothing": 2}
-        s_act.set_selected(s_map.get(cur_s, 0))
-        s_act.connect("notify::selected", lambda r, p: self.bridge.set_scroll_action(["minimize-restore", "cycle", "nothing"][r.get_selected()]))
-        click_group.add(s_act)
-
-        drag_row = Adw.SwitchRow(title="Drag Icon Outside to Launch", subtitle="Dragging an icon off dock launches it instantly")
-        drag_row.set_active(self.bridge.get_drag_to_open())
-        drag_row.connect("notify::active", lambda s, p: self.bridge.set_drag_to_open(s.get_active()))
-        click_group.add(drag_row)
-
-        # Group: Indicators & Badges
-        ind_group = Adw.PreferencesGroup(title="Running Indicators and Notification Badges")
-        page.add(ind_group)
-
-        ind_style = Adw.ComboRow(title="Running Indicator Style")
-        ind_style.set_model(Gtk.StringList.new(["Glow Dots", "Glowing Bar", "Single Dot", "Multiple Dots", "Solid Line", "Pill"]))
-        cur_ind = self.bridge.get_indicator_style()
-        ind_map = {"glow-dots": 0, "glow": 1, "dot": 2, "dots": 3, "line": 4, "pill": 5}
-        ind_style.set_selected(ind_map.get(cur_ind, 0))
-        ind_style.connect("notify::selected", lambda r, p: self.bridge.set_indicator_style(["glow-dots", "glow", "dot", "dots", "line", "pill"][r.get_selected()]))
-        ind_group.add(ind_style)
-
-        ind_group.add(create_spin_row("Indicator Dot Size", "Diameter in pixels", 3, 14, 1, self.bridge.get_indicator_size(), digits=0, on_change=self.bridge.set_indicator_size))
-
-        win_cnt = Adw.SwitchRow(title="Show Multiple Window Dots", subtitle="Display multiple indicator dots when multiple windows are open")
-        win_cnt.set_active(self.bridge.get_show_window_count())
-        win_cnt.connect("notify::active", lambda s, p: self.bridge.set_show_window_count(s.get_active()))
-        ind_group.add(win_cnt)
-
-        badges_row = Adw.SwitchRow(title="Notification Badges", subtitle="Show unread message and notification counter over icons")
-        badges_row.set_active(self.bridge.get_show_badges())
-        badges_row.connect("notify::active", lambda s, p: self.bridge.set_show_badges(s.get_active()))
-        ind_group.add(badges_row)
-
-        # Group: Special Stacks & Items
-        item_group = Adw.PreferencesGroup(title="Special Dock Stacks and Volumes")
-        page.add(item_group)
-
-        app_btn = Adw.SwitchRow(title="Show Applications Launcher Button", subtitle="Display Launchpad / App Grid button on the dock")
-        app_btn.set_active(self.bridge.get_show_apps_button())
-        app_btn.connect("notify::active", lambda s, p: self.bridge.set_show_apps_button(s.get_active()))
-        item_group.add(app_btn)
-
-        trash_btn = Adw.SwitchRow(title="Show Trash Can", subtitle="Display trash icon with dynamic empty and full states")
-        trash_btn.set_active(self.bridge.get_show_trash())
-        trash_btn.connect("notify::active", lambda s, p: self.bridge.set_show_trash(s.get_active()))
-        item_group.add(trash_btn)
-
-        down_btn = Adw.SwitchRow(title="Show Downloads Folder Stack", subtitle="macOS Downloads stack with bounce animation on new files")
-        down_btn.set_active(self.bridge.get_show_downloads())
-        down_btn.connect("notify::active", lambda s, p: self.bridge.set_show_downloads(s.get_active()))
-        item_group.add(down_btn)
-
-        down_view = Adw.ComboRow(title="Downloads Stack View")
-        down_view.set_model(Gtk.StringList.new(["Fan", "Grid", "List"]))
-        cur_v = self.bridge.get_downloads_view()
-        down_view.set_selected(0 if cur_v == "fan" else (1 if cur_v == "grid" else 2))
-        down_view.connect("notify::selected", lambda r, p: self.bridge.set_downloads_view(["fan", "grid", "list"][r.get_selected()]))
-        item_group.add(down_view)
-
-        item_group.add(create_spin_row("Downloads Max Files", "Maximum files displayed in stack view", 3, 20, 1, self.bridge.get_downloads_max_files(), digits=0, on_change=self.bridge.set_downloads_max_files))
-
-        mount_btn = Adw.SwitchRow(title="Show Mounted Drives", subtitle="Display mounted disks and disk images")
-        mount_btn.set_active(self.bridge.get_show_mounted_devices())
-        mount_btn.connect("notify::active", lambda s, p: self.bridge.set_show_mounted_devices(s.get_active()))
-        item_group.add(mount_btn)
-
-        remov_btn = Adw.SwitchRow(title="Show Removable Media", subtitle="Display USB sticks, phones, and digital cameras")
-        remov_btn.set_active(self.bridge.get_show_removable_devices())
-        remov_btn.connect("notify::active", lambda s, p: self.bridge.set_show_removable_devices(s.get_active()))
-        item_group.add(remov_btn)
-
-        # Group: Window Previews & Tooltips
-        prev_group = Adw.PreferencesGroup(title="Window Previews and Tooltips")
-        page.add(prev_group)
-
-        prev_en = Adw.SwitchRow(title="Live Window Previews", subtitle="Show live window thumbnails on icon hover")
-        prev_en.set_active(self.bridge.get_show_previews())
-        prev_en.connect("notify::active", lambda s, p: self.bridge.set_show_previews(s.get_active()))
-        prev_group.add(prev_en)
-
-        prev_group.add(create_spin_row("Preview Delay", "Hover delay in ms before showing thumbnail", 100, 3000, 50, self.bridge.get_preview_delay(), digits=0, on_change=self.bridge.set_preview_delay))
-        prev_group.add(create_spin_row("Preview Max Size", "Maximum thumbnail width in pixels", 80, 400, 10, self.bridge.get_preview_size(), digits=0, on_change=self.bridge.set_preview_size))
-
-        tip_en = Adw.SwitchRow(title="Show Tooltips", subtitle="Show application title tooltip when hovering")
-        tip_en.set_active(self.bridge.get_show_tooltip())
-        tip_en.connect("notify::active", lambda s, p: self.bridge.set_show_tooltip(s.get_active()))
-        prev_group.add(tip_en)
-
-        prev_group.add(create_spin_row("Tooltip Delay", "Milliseconds before tooltip appears", 0, 2000, 25, self.bridge.get_tooltip_delay(), digits=0, on_change=self.bridge.set_tooltip_delay))
-
-        genie_en = Adw.SwitchRow(title="Genie (Magic Lamp) Minimize Effect", subtitle="macOS magic lamp fluid minimize and restore animation")
-        genie_en.set_active(self.bridge.get_enable_genie())
-        genie_en.connect("notify::active", lambda s, p: self.bridge.set_enable_genie(s.get_active()))
-        prev_group.add(genie_en)
-
-        prev_group.add(create_spin_row("Genie Duration", "Magic lamp animation duration in ms", 50, 1000, 25, self.bridge.get_genie_duration(), digits=0, on_change=self.bridge.set_genie_duration))
-
-    # ── 3. TOP BAR & MENU ─────────────────────────────────────────────────
-    def _build_topbar_page(self):
-        page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "topbar", "Menu Bar", "edit-find-symbolic")
-        self._add_nav_item("topbar", "Menu Bar", "edit-find-symbolic")
-
-        top_group = Adw.PreferencesGroup(title="macOS Menu Bar and Panel")
-        page.add(top_group)
-
-        bar_en = Adw.SwitchRow(title="Enable Menu Bar Enhancements", subtitle="Replace GNOME defaults with authentic macOS menu bar")
-        bar_en.set_active(self.bridge.get_topbar_enabled())
-        bar_en.connect("notify::active", lambda s, p: self.bridge.set_topbar_enabled(s.get_active()))
-        top_group.add(bar_en)
-
-        # Apple Menu & Branding
-        apple_group = Adw.PreferencesGroup(title="Apple Menu and System Branding")
-        page.add(apple_group)
-
-        apple_en = Adw.SwitchRow(title="Apple Menu Button", subtitle="Display system menu at the far left of the panel")
-        apple_en.set_active(self.bridge.get_apple_menu_enabled())
-        apple_en.connect("notify::active", lambda s, p: self.bridge.set_apple_menu_enabled(s.get_active()))
-        apple_group.add(apple_en)
-
-        logo_row = Adw.ComboRow(title="Menu Logo Icon")
-        logo_row.set_model(Gtk.StringList.new(["Apple Logo", "Arch Linux", "Fedora", "Debian", "Ubuntu", "Linux Tux"]))
-        cur_icon = self.bridge.get_apple_icon()
-        icon_map = {"apple": 0, "arch": 1, "fedora": 2, "debian": 3, "ubuntu": 4, "linux": 5}
-        logo_row.set_selected(icon_map.get(cur_icon, 0))
-        logo_row.connect("notify::selected", lambda r, p: self.bridge.set_apple_icon(["apple", "arch", "fedora", "debian", "ubuntu", "linux"][r.get_selected()]))
-        apple_group.add(logo_row)
-
-        app_title = Adw.SwitchRow(title="Active Application Title", subtitle="Show current running application name next to Apple menu")
-        app_title.set_active(self.bridge.get_app_title_enabled())
-        app_title.connect("notify::active", lambda s, p: self.bridge.set_app_title_enabled(s.get_active()))
-        apple_group.add(app_title)
-
-        hide_act = Adw.SwitchRow(title="Hide 'Activities' Button", subtitle="Remove default GNOME Activities button from top bar")
-        hide_act.set_active(self.bridge.get_hide_activities())
-        hide_act.connect("notify::active", lambda s, p: self.bridge.set_hide_activities(s.get_active()))
-        apple_group.add(hide_act)
-
-        accel_row = Adw.SwitchRow(title="macOS Accelerator Symbols", subtitle="Format keyboard shortcuts with Apple symbols (⌘ ⌥ ^ ⎋)")
-        accel_row.set_active(self.bridge.get_macos_accelerators())
-        accel_row.connect("notify::active", lambda s, p: self.bridge.set_macos_accelerators(s.get_active()))
-        apple_group.add(accel_row)
-
-        store_cmd = Adw.EntryRow(title="App Store Launcher Command")
-        store_cmd.set_text(self.bridge.get_app_store_cmd())
-        store_cmd.connect("changed", lambda e: self.bridge.set_app_store_cmd(e.get_text()))
-        apple_group.add(store_cmd)
-
-        # macOS Indicators & Dynamic Island
-        ind_group = Adw.PreferencesGroup(title="macOS Indicators and Dynamic Island")
-        page.add(ind_group)
-
-        bt_bat = Adw.SwitchRow(
-            title="Bluetooth Device Battery Indicator",
-            subtitle="Show connected Bluetooth devices with battery percentage badges and status bars"
-        )
-        bt_bat.set_active(self.bridge.get_topbar_bluetooth_battery())
-        bt_bat.connect("notify::active", lambda s, p: self.bridge.set_topbar_bluetooth_battery(s.get_active()))
-        ind_group.add(bt_bat)
-
-        media_pill = Adw.SwitchRow(
-            title="Dynamic Media Island Pill",
-            subtitle="Live macOS Dynamic Island playback pill with album art, waveform visualizer, and controls"
-        )
-        media_pill.set_active(self.bridge.get_topbar_media_pill())
-        media_pill.connect("notify::active", lambda s, p: self.bridge.set_topbar_media_pill(s.get_active()))
-        ind_group.add(media_pill)
-
-        mak_widget = Adw.SwitchRow(
-            title="Mak Quick Settings Menu Bar Indicator",
-            subtitle="Compact macOS top bar widget for instant on-the-go theme switching and quick toggles"
-        )
-        mak_widget.set_active(self.bridge.get_topbar_mak_menu())
-        mak_widget.connect("notify::active", lambda s, p: self.bridge.set_topbar_mak_menu(s.get_active()))
-        ind_group.add(mak_widget)
-
-        clip_row = Adw.SwitchRow(
-            title="Clipboard History Menu Bar Indicator",
-            subtitle="Searchable macOS clipboard history popup card with quick copy and item management"
-        )
-        clip_row.set_active(self.bridge.get_topbar_clipboard())
-        clip_row.connect("notify::active", lambda s, p: self.bridge.set_topbar_clipboard(s.get_active()))
-        ind_group.add(clip_row)
-
-        ind_group.add(create_spin_row(
-            "Max Clipboard History Items",
-            "Maximum number of copied text snippets and code blocks to store",
-            5, 100, 5, self.bridge.get_clipboard_history_size(), digits=0,
-            on_change=self.bridge.set_clipboard_history_size
-        ))
-
-        caff_row = Adw.SwitchRow(
-            title="Caffeine (Keep-Awake) Indicator",
-            subtitle="Standalone native sleep inhibitor with duration presets (15m, 30m, 1h, 2h, 4h, indefinite)"
-        )
-        caff_row.set_active(self.bridge.get_topbar_caffeine())
-        caff_row.connect("notify::active", lambda s, p: self.bridge.set_topbar_caffeine(s.get_active()))
-        ind_group.add(caff_row)
-
-        power_saver_row = Adw.SwitchRow(
-            title="Eco Power Saver Indicator",
-            subtitle="Custom managed battery optimizer in top bar with 1-click CPU throttle, shader pause, dimming & service control"
-        )
-        power_saver_row.set_active(self.bridge.get_topbar_power_saver())
-        power_saver_row.connect("notify::active", lambda s, p: self.bridge.set_topbar_power_saver(s.get_active()))
-        ind_group.add(power_saver_row)
-
-        notes_row = Adw.SwitchRow(
-            title="Quick Notes / Scratchpad Popover",
-            subtitle="macOS-styled floating notepad popover with live autosave, stats, and 1-click copy"
-        )
-        notes_row.set_active(self.bridge.get_topbar_scratchpad())
-        notes_row.connect("notify::active", lambda s, p: self.bridge.set_topbar_scratchpad(s.get_active()))
-        ind_group.add(notes_row)
-
-        island_row = Adw.SwitchRow(
-            title="Dynamic Island (Live Capsule)",
-            subtitle="Intelligent attached capsule for flat screens: media player with animated wave bars, volume/brightness HUD, and expandable card"
-        )
-        island_row.set_active(self.bridge.get_dynamic_island_enabled())
-        island_row.connect("notify::active", lambda s, p: self.bridge.set_dynamic_island_enabled(s.get_active()))
-        ind_group.add(island_row)
-
-        # macOS Battery Style & Percentage Toggle
-        bat_group = Adw.PreferencesGroup(title="macOS Battery Indicator")
-        page.add(bat_group)
-
-        bat_mode_row = Adw.ComboRow(
-            title="Battery Percentage Style",
-            subtitle="Display percentage inside the battery capsule (Mac style), beside the icon, or hidden"
-        )
-        bat_model = Gtk.StringList.new([
-            "Inside Battery Icon (macOS)",
-            "Beside Battery Icon",
-            "Hidden (Icon Only)"
-        ])
-        bat_mode_row.set_model(bat_model)
-        mode_keys = ["inside", "side", "hidden"]
-        current_mode = self.bridge.get_battery_percentage_mode()
-        current_idx = mode_keys.index(current_mode) if current_mode in mode_keys else 0
-        bat_mode_row.set_selected(current_idx)
-        bat_mode_row.connect("notify::selected", lambda s, p: self.bridge.set_battery_percentage_mode(mode_keys[s.get_selected()]))
-        bat_group.add(bat_mode_row)
-
-        bat_color_row = Adw.SwitchRow(
-            title="Color-Coded Battery Status",
-            subtitle="Authentic macOS colors: Green when charging/full, Orange/Yellow for warning (≤30%), and Red for low battery (≤20%)"
-        )
-        bat_color_row.set_active(self.bridge.get_battery_colored())
-        bat_color_row.connect("notify::active", lambda s, p: self.bridge.set_battery_colored(s.get_active()))
-        bat_group.add(bat_color_row)
-
-        # Panel Appearance
-        pan_group = Adw.PreferencesGroup(title="Panel Styling and Transparency Mode")
-        page.add(pan_group)
-
-        style_row = Adw.ComboRow(
-            title="Top Bar Style Mode",
-            subtitle="Choose appearance: Crystal-Clear Transparent, Frosted Glass, or Solid Opaque"
-        )
-        style_model = Gtk.StringList.new([
-            "Transparent (Clear Glass)",
-            "Frosted Glass (Translucent)",
-            "Solid Opaque"
-        ])
-        style_row.set_model(style_model)
-        style_keys = ["transparent", "frosted", "opaque"]
-        current_style = self.bridge.get_topbar_style_mode()
-        current_s_idx = style_keys.index(current_style) if current_style in style_keys else 0
-        style_row.set_selected(current_s_idx)
-
-        topbar_trans = Adw.SwitchRow(
-            title="Transparent Top Bar Mode",
-            subtitle="Make top bar 100% see-through and clear over the desktop wallpaper"
-        )
-        topbar_trans.set_active(self.bridge.get_topbar_transparent())
-
-        topbar_opaque = Adw.SwitchRow(
-            title="Opaque Top Bar",
-            subtitle="Make top bar 100% solid and opaque (disables transparent mode)"
-        )
-        topbar_opaque.set_active(self.bridge.get_topbar_opaque())
-
-        def on_style_combo_changed(row, _param):
-            idx = row.get_selected()
-            selected = style_keys[idx]
-            self.bridge.set_topbar_style_mode(selected)
-            topbar_trans.set_active(selected == "transparent")
-            topbar_opaque.set_active(selected == "opaque")
-
-        style_row.connect("notify::selected", on_style_combo_changed)
-
-        def on_trans_toggled(switch, _param):
-            active = switch.get_active()
-            if active:
-                self.bridge.set_topbar_transparent(True)
-                style_row.set_selected(0)
-                topbar_opaque.set_active(False)
-            elif style_row.get_selected() == 0:
-                self.bridge.set_topbar_transparent(False)
-                style_row.set_selected(1)
-
-        topbar_trans.connect("notify::active", on_trans_toggled)
-
-        def on_opaque_toggled(switch, _param):
-            active = switch.get_active()
-            if active:
-                self.bridge.set_topbar_opaque(True)
-                style_row.set_selected(2)
-                topbar_trans.set_active(False)
-            else:
-                self.bridge.set_topbar_opaque(False)
-                style_row.set_selected(0)
-                topbar_trans.set_active(True)
-
-        topbar_opaque.connect("notify::active", on_opaque_toggled)
-
-        pan_group.add(style_row)
-        pan_group.add(topbar_trans)
-        pan_group.add(topbar_opaque)
-
-        blur_en = Adw.SwitchRow(title="Frosted Glass Blur", subtitle="Dynamic blurred glass surface behind top menu bar")
-        blur_en.set_active(self.bridge.get_topbar_blur())
-        blur_en.connect("notify::active", lambda s, p: self.bridge.set_topbar_blur(s.get_active()))
-        pan_group.add(blur_en)
-
-        pan_group.add(create_spin_row("Blur Radius", "Frosted glass blur radius in pixels", 5, 100, 5, self.bridge.get_topbar_blur_radius(), digits=0, on_change=self.bridge.set_topbar_blur_radius))
-        pan_group.add(create_spin_row("Frosted Background Opacity", "Translucency factor in Frosted Glass mode (0.0 = clear, 1.0 = solid)", 0.0, 1.0, 0.05, self.bridge.get_topbar_transparency(), digits=2, on_change=self.bridge.set_topbar_transparency))
-
-        pill_style = Adw.SwitchRow(title="macOS Pill Button Style", subtitle="Format top bar indicator buttons as smooth pills")
-        pill_style.set_active(self.bridge.get_topbar_pill_style())
-        pill_style.connect("notify::active", lambda s, p: self.bridge.set_topbar_pill_style(s.get_active()))
-        pan_group.add(pill_style)
-
-        # Explicit Colors for Menu Bar & Control Center
-        color_group = Adw.PreferencesGroup(
-            title="Menu Bar and Control Center Explicit Colors",
-            description="Customize exact foreground colors for text and symbolic icons across the top bar, control center, and dropdown menus:"
-        )
-        page.add(color_group)
-
-        color_group.add(create_color_row("Menu Bar Items Text Color", "Explicit font and text color for top bar items, title, and clock", self.bridge.get_topbar_text_color(), on_change=self.bridge.set_topbar_text_color))
-        color_group.add(create_color_row("Menu Bar Symbolic Icon Color", "Explicit symbolic icon color for Apple logo, control center toggle, and status indicators", self.bridge.get_topbar_icon_color(), on_change=self.bridge.set_topbar_icon_color))
-        color_group.add(create_color_row("Control Center Text Color", "Explicit text color for Quick Settings toggles, titles, and slider labels", self.bridge.get_control_center_text_color(), on_change=self.bridge.set_control_center_text_color))
-        color_group.add(create_color_row("Control Center Symbolic Icon Color", "Explicit icon and glyph color for Quick Settings toggles, buttons, and sliders", self.bridge.get_control_center_icon_color(), on_change=self.bridge.set_control_center_icon_color))
-        color_group.add(create_color_row("Menu Dropdowns Text Color", "Explicit text color for Kiwi menu, context menus, and popup dropdowns", self.bridge.get_menu_text_color(), on_change=self.bridge.set_menu_text_color))
-
-        # Quick Settings & Control Center Customization
-        qs_group = Adw.PreferencesGroup(
-            title="Control Center and Quick Settings",
-            description="Configure macOS Control Center styling, toggle pods, and action shortcuts:"
-        )
-        page.add(qs_group)
-
-        qs_pills = Adw.SwitchRow(
-            title="Individual Liquid Glass Pills Mode",
-            subtitle="Render each button, dropdown, and toggle as an individual liquid glass pill over a transparent background"
-        )
-        qs_pills.set_active(self.bridge.get_quick_settings_pills_mode())
-        qs_pills.connect("notify::active", lambda s, p: self.bridge.set_quick_settings_pills_mode(s.get_active()))
-        qs_group.add(qs_pills)
-
-        qs_group.add(create_spin_row("Toggle Pill Corner Radius", "Curvature radius for individual quick settings toggle pods", 10, 30, 1, self.bridge.get_quick_settings_toggle_radius(), digits=0, on_change=self.bridge.set_quick_settings_toggle_radius))
-        qs_group.add(create_spin_row("Toggle Pill Tint Strength", "Liquid glass base tint strength for toggle pods", 0.0, 1.0, 0.05, self.bridge.get_quick_settings_toggle_tint(), digits=2, on_change=self.bridge.set_quick_settings_toggle_tint))
-        qs_group.add(create_spin_row("Toggle Pill Blur Radius", "Gaussian blur radius for toggle pod liquid glass", 5, 50, 1, self.bridge.get_quick_settings_blur_radius(), digits=0, on_change=self.bridge.set_quick_settings_blur_radius))
-
-        h_lock = Adw.SwitchRow(title="Hide Lock Screen Action", subtitle="Hide the lock button from quick settings popup")
-        h_lock.set_active(self.bridge.get_hide_lock_button())
-        h_lock.connect("notify::active", lambda s, p: self.bridge.set_hide_lock_button(s.get_active()))
-        qs_group.add(h_lock)
-
-        h_power = Adw.SwitchRow(title="Hide Power Action", subtitle="Hide the power off button from quick settings popup")
-        h_power.set_active(self.bridge.get_hide_power_button())
-        h_power.connect("notify::active", lambda s, p: self.bridge.set_hide_power_button(s.get_active()))
-        qs_group.add(h_power)
-
-        h_set = Adw.SwitchRow(title="Hide GNOME Settings Action", subtitle="Hide the settings gear button from quick settings popup")
-        h_set.set_active(self.bridge.get_hide_settings_button())
-        h_set.connect("notify::active", lambda s, p: self.bridge.set_hide_settings_button(s.get_active()))
-        qs_group.add(h_set)
-
-    # ── 4. SPOTLIGHT SEARCH ───────────────────────────────────────────────
-    def _build_spotlight_page(self):
-        page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "spotlight", "Spotlight", "system-search-symbolic")
-        self._add_nav_item("spotlight", "Spotlight", "system-search-symbolic")
-
-        top_group = Adw.PreferencesGroup(title="Spotlight Search Modal")
-        page.add(top_group)
-
-        spot_en = Adw.SwitchRow(title="Enable Spotlight", subtitle="Keyboard-driven macOS command bar and search")
-        spot_en.set_active(self.bridge.get_spotlight_enabled())
-        spot_en.connect("notify::active", lambda s, p: self.bridge.set_spotlight_enabled(s.get_active()))
-        top_group.add(spot_en)
-
-        key_row = Adw.ActionRow(title="Keyboard Shortcut", subtitle="Press to open or close Spotlight modal")
-        key_badge = Gtk.Label(label=self.bridge.get_spotlight_shortcut())
-        key_badge.add_css_class("pill")
-        key_row.add_suffix(key_badge)
-        top_group.add(key_row)
-
-        mod_group = Adw.PreferencesGroup(title="Modal Geometry and Ranking")
-        page.add(mod_group)
-
-        mod_group.add(create_spin_row("Search Bar Width", "Modal window width in pixels", 400, 1200, 20, self.bridge.get_spotlight_width(), digits=0, on_change=self.bridge.set_spotlight_width))
-
-        pos_row = Adw.ComboRow(title="Vertical Placement")
-        pos_row.set_model(Gtk.StringList.new(["Center", "Top", "Bottom"]))
-        cur_pos = self.bridge.get_spotlight_position()
-        pos_map = {"center": 0, "top": 1, "bottom": 2}
-        pos_row.set_selected(pos_map.get(cur_pos, 0))
-        pos_row.connect("notify::selected", lambda r, p: self.bridge.set_spotlight_position(["center", "top", "bottom"][r.get_selected()]))
-        mod_group.add(pos_row)
-
-        mod_group.add(create_spin_row("Background Glass Opacity", "Modal glass surface opacity percentage", 65, 100, 5, self.bridge.get_spotlight_opacity(), digits=0, on_change=self.bridge.set_spotlight_opacity))
-        mod_group.add(create_spin_row("Maximum Search Results", "Number of results displayed simultaneously", 3, 20, 1, self.bridge.get_spotlight_max_results(), digits=0, on_change=self.bridge.set_spotlight_max_results))
-
-        adapt_row = Adw.SwitchRow(title="Adaptive Ranking", subtitle="Learn and prioritize frequently opened applications")
-        adapt_row.set_active(self.bridge.get_spotlight_adaptive_ranking())
-        adapt_row.connect("notify::active", lambda s, p: self.bridge.set_spotlight_adaptive_ranking(s.get_active()))
-        mod_group.add(adapt_row)
-
-        prov_group = Adw.PreferencesGroup(title="Active Search Providers")
-        page.add(prov_group)
-
-        providers = [
-            ("Applications", "Launch installed desktop apps", self.bridge.get_spotlight_search_apps, self.bridge.set_spotlight_search_apps),
-            ("Open Windows", "Switch to existing running windows", self.bridge.get_spotlight_search_windows, self.bridge.set_spotlight_search_windows),
-            ("Files and Documents", "Find recent and indexed user files", self.bridge.get_spotlight_search_files, self.bridge.set_spotlight_search_files),
-            ("Clipboard History", "Search and paste recent clipboard items", self.bridge.get_spotlight_search_clipboard, self.bridge.set_spotlight_search_clipboard),
-            ("Calculator and Math", "Real-time mathematical and scientific evaluations", self.bridge.get_spotlight_search_calc, self.bridge.set_spotlight_search_calc),
-            ("Weather Forecast", "Instant weather condition reports", self.bridge.get_spotlight_search_weather, self.bridge.set_spotlight_search_weather),
-        ]
-
-        for title, sub, getter, setter in providers:
-            sw = Adw.SwitchRow(title=title, subtitle=sub)
-            sw.set_active(getter())
-            sw.connect("notify::active", lambda s, p, fn=setter: fn(s.get_active()))
-            prov_group.add(sw)
-
-    # ── 5. WINDOW MANAGEMENT & CORNERS ────────────────────────────────────
-    def _build_windows_page(self):
-        page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "windows", "Window Management", "preferences-desktop-display-symbolic")
-        self._add_nav_item("windows", "Window Management", "preferences-desktop-display-symbolic")
-
-        # Zen Mode (Distraction-Free Immersion)
-        zen_group = Adw.PreferencesGroup(title="Zen Mode (Distraction-Free Immersion)")
-        page.add(zen_group)
-
-        zen_sw = Adw.SwitchRow(
-            title="Enable Zen Mode",
-            subtitle="Maximize windows to literal full screen with auto-hiding top bar and dock"
-        )
-        zen_sw.set_active(self.bridge.get_zen_mode_enabled())
-        zen_sw.connect("notify::active", lambda s, p: self.bridge.set_zen_mode_enabled(s.get_active()))
-        zen_group.add(zen_sw)
-
-        zen_sc_row = Adw.ActionRow(title="Keyboard Shortcut", subtitle="Press anywhere on desktop to toggle Zen Mode")
-        zen_sc_badge = Gtk.Label(label="Ctrl + Shift + Alt + F11")
-        zen_sc_badge.add_css_class("pill")
-        zen_sc_row.add_suffix(zen_sc_badge)
-        zen_group.add(zen_sc_row)
-
-        # Window Gaps
-        gaps_group = Adw.PreferencesGroup(title="Outer Screen Window Gaps")
-        page.add(gaps_group)
-
-        gaps_en = Adw.SwitchRow(title="Enable Window Gaps", subtitle="Add elegant outer margins around application windows")
-        gaps_en.set_active(self.bridge.get_gaps_enabled())
-        gaps_en.connect("notify::active", lambda s, p: self.bridge.set_gaps_enabled(s.get_active()))
-        gaps_group.add(gaps_en)
-
-        uni_gap = Adw.SwitchRow(title="Uniform Gap on All Edges", subtitle="Use same padding size on top, bottom, left, and right")
-        uni_gap.set_active(self.bridge.get_gap_uniform())
-        gaps_group.add(uni_gap)
-
-        uni_size_row = create_spin_row("Uniform Gap Size", "Margin in pixels applied to all edges", 0, 200, 2, self.bridge.get_gap_size(), digits=0, on_change=self.bridge.set_gap_size)
-        gaps_group.add(uni_size_row)
-
-        max_gaps = Adw.SwitchRow(title="Retain Gaps on Maximized Windows", subtitle="Preserve outer padding even when window is maximized")
-        max_gaps.set_active(self.bridge.get_gaps_maximized())
-        max_gaps.connect("notify::active", lambda s, p: self.bridge.set_gaps_maximized(s.get_active()))
-        gaps_group.add(max_gaps)
-
-        def _on_custom_gap(setter, val):
-            if uni_gap.get_active():
-                uni_gap.set_active(False)
-            setter(val)
-
-        top_row = create_spin_row("Custom Top Margin", "Top edge gap in pixels", 0, 200, 2, self.bridge.get_gap_top(), digits=0, on_change=lambda v: _on_custom_gap(self.bridge.set_gap_top, v))
-        bottom_row = create_spin_row("Custom Bottom Margin", "Bottom edge gap in pixels", 0, 200, 2, self.bridge.get_gap_bottom(), digits=0, on_change=lambda v: _on_custom_gap(self.bridge.set_gap_bottom, v))
-        left_row = create_spin_row("Custom Left Margin", "Left edge gap in pixels", 0, 200, 2, self.bridge.get_gap_left(), digits=0, on_change=lambda v: _on_custom_gap(self.bridge.set_gap_left, v))
-        right_row = create_spin_row("Custom Right Margin", "Right edge gap in pixels", 0, 200, 2, self.bridge.get_gap_right(), digits=0, on_change=lambda v: _on_custom_gap(self.bridge.set_gap_right, v))
-
-        gaps_group.add(top_row)
-        gaps_group.add(bottom_row)
-        gaps_group.add(left_row)
-        gaps_group.add(right_row)
-
-        def _update_gap_ui(is_uniform):
-            uni_size_row.set_sensitive(is_uniform)
-            top_row.set_sensitive(not is_uniform)
-            bottom_row.set_sensitive(not is_uniform)
-            left_row.set_sensitive(not is_uniform)
-            right_row.set_sensitive(not is_uniform)
-
-        _update_gap_ui(uni_gap.get_active())
-
-        def _on_uni_toggled(s, _pspec):
-            active = s.get_active()
-            self.bridge.set_gap_uniform(active)
-            _update_gap_ui(active)
-
-        uni_gap.connect("notify::active", _on_uni_toggled)
-
-        # Rounded Corners & Borders
-        corn_group = Adw.PreferencesGroup(title="Rounded Corners and Window Borders")
-        page.add(corn_group)
-
-        corn_en = Adw.SwitchRow(title="Enable Rounded Corners", subtitle="Render anti-aliased squircle corners on application windows")
-        corn_en.set_active(self.bridge.get_corners_enabled())
-        corn_en.connect("notify::active", lambda s, p: self.bridge.set_corners_enabled(s.get_active()))
-        corn_group.add(corn_en)
-
-        corn_group.add(create_spin_row("Window Corner Radius", "Corner curvature radius in pixels", 0, 40, 1, self.bridge.get_corner_radius(), digits=0, on_change=self.bridge.set_corner_radius))
-        corn_group.add(create_spin_row("Apple Squircle Smoothing", "Curvature exponent for super-ellipse squircle corners (0.8 = authentic Apple curvature)", 0.0, 1.0, 0.05, self.bridge.get_corner_smoothing(), digits=2, on_change=self.bridge.set_corner_smoothing))
-        corn_group.add(create_spin_row("Window Border Stroke Width", "Subtle macOS window border in pixels", 0, 10, 1, self.bridge.get_corner_border_width(), digits=0, on_change=self.bridge.set_corner_border_width))
-        corn_group.add(create_color_row("Window Border Highlight Color", "Edge border stroke tint and alpha for application windows", self.bridge.get_corner_border_color(), on_change=self.bridge.set_corner_border_color))
-        corn_group.add(create_spin_row("Title Bar Button Size", "Diameter in pixels of macOS traffic light buttons (close, minimize, maximize)", 10, 22, 1, self.bridge.get_titlebar_button_size(), digits=0, on_change=self.bridge.set_titlebar_button_size))
-        corn_group.add(create_spin_row("Title Bar Button Spacing", "Gap in pixels between traffic light buttons (closer or farther apart)", 0, 24, 1, self.bridge.get_titlebar_button_spacing(), digits=0, on_change=self.bridge.set_titlebar_button_spacing))
-        corn_group.add(create_spin_row("Title Bar Button Left Margin", "Padding / distance in pixels from the left window edge to traffic lights", 0, 40, 1, self.bridge.get_titlebar_button_margin_left(), digits=0, on_change=self.bridge.set_titlebar_button_margin_left))
-
-        unround_max = Adw.SwitchRow(title="Square Off Maximized Windows", subtitle="Disable rounded corners when a window is maximized")
-        unround_max.set_active(self.bridge.get_unround_maximized())
-        unround_max.connect("notify::active", lambda s, p: self.bridge.set_unround_maximized(s.get_active()))
-        corn_group.add(unround_max)
-
-        skip_adw = Adw.SwitchRow(title="Skip Libadwaita Apps", subtitle="Bypass corner shader for modern Libadwaita applications")
-        skip_adw.set_active(self.bridge.get_skip_libadwaita())
-        skip_adw.connect("notify::active", lambda s, p: self.bridge.set_skip_libadwaita(s.get_active()))
-        corn_group.add(skip_adw)
-
-        # Drop Shadows
-        shad_group = Adw.PreferencesGroup(title="macOS Window Drop Shadows")
-        page.add(shad_group)
-
-        shad_en = Adw.SwitchRow(title="Enable Window Shadows", subtitle="Hardware accelerated drop shadows with realistic depth")
-        shad_en.set_active(self.bridge.get_shadow_enabled())
-        shad_en.connect("notify::active", lambda s, p: self.bridge.set_shadow_enabled(s.get_active()))
-        shad_group.add(shad_en)
-
-        shad_group.add(create_spin_row("Focused Window Vertical Offset", "Vertical downward elevation in pixels", 0, 40, 1, self.bridge.get_focused_shadow_v_offset(), digits=0, on_change=self.bridge.set_focused_shadow_v_offset))
-        shad_group.add(create_spin_row("Focused Shadow Blur Radius", "Gaussian shadow softness for active window", 0, 80, 2, self.bridge.get_focused_shadow_blur(), digits=0, on_change=self.bridge.set_focused_shadow_blur))
-        shad_group.add(create_spin_row("Focused Shadow Opacity", "Shadow darkness percentage", 0, 100, 5, self.bridge.get_focused_shadow_opacity(), digits=0, on_change=self.bridge.set_focused_shadow_opacity))
-        shad_group.add(create_spin_row("Background Window Vertical Offset", "Downward elevation for inactive windows", 0, 40, 1, self.bridge.get_unfocused_shadow_v_offset(), digits=0, on_change=self.bridge.set_unfocused_shadow_v_offset))
-        shad_group.add(create_spin_row("Background Shadow Blur Radius", "Shadow softness for inactive windows", 0, 80, 2, self.bridge.get_unfocused_shadow_blur(), digits=0, on_change=self.bridge.set_unfocused_shadow_blur))
-        shad_group.add(create_spin_row("Background Shadow Opacity", "Shadow darkness for inactive windows", 0, 100, 5, self.bridge.get_unfocused_shadow_opacity(), digits=0, on_change=self.bridge.set_unfocused_shadow_opacity))
-
-    # ── 6. BLUR ENGINE & LIQUID GLASS ─────────────────────────────────────
-    def _build_blur_page(self):
-        page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "blur", "Glass Blur Engine", "view-reveal-symbolic")
-        self._add_nav_item("blur", "Glass Blur Engine", "view-reveal-symbolic")
-
-        # ── Community Dynamic Rounded Blur Engine (gnome-rounded-blur) ──
-        comm_group = Adw.PreferencesGroup(
-            title="macOS Liquid Dynamic Blur Engine",
-            description="True real-time background blur with rounded corners across the Dock, Control Center, and Shell."
-        )
-        page.add(comm_group)
-
-        is_rounded_blur_installed = os.path.exists("/usr/lib/girepository-1.0/Blur-1.0.typelib") or subprocess.run(["pacman", "-Q", "gnome-rounded-blur"], capture_output=True).returncode == 0
-
-        if is_rounded_blur_installed:
-            dyn_row = Adw.ActionRow(
-                title="Dynamic Rounded Blur Engine (gnome-rounded-blur)",
-                subtitle="Active — Live window transparency with native anti-aliased corner clipping is enabled."
-            )
-            dyn_icon = Gtk.Image.new_from_icon_name("emblem-ok-symbolic")
-            dyn_icon.add_css_class("accent")
-            dyn_row.add_prefix(dyn_icon)
-            badge = Gtk.Label(label="Enabled")
-            badge.add_css_class("pill")
-            badge.add_css_class("success")
-            dyn_row.add_suffix(badge)
-            comm_group.add(dyn_row)
+        self._tag = tag
+        self.stack.add_named(page, tag)
+        return page
+
+    def _note(self, title, subtitle=""):
+        self._index.append((self._tag, (title + " " + (subtitle or "")).lower()))
+
+    def _group(self, page, title=None, description=None):
+        g = Adw.PreferencesGroup()
+        if title:
+            g.set_title(title)
+            self._note(title)
+        if description:
+            g.set_description(description)
+        page.add(g)
+        return g
+
+    @staticmethod
+    def _add(container, row):
+        if isinstance(container, Adw.ExpanderRow):
+            container.add_row(row)
         else:
-            dyn_row = Adw.ActionRow(
-                title="Install gnome-rounded-blur for Live Window Blur",
-                subtitle="GNOME Shell requires the community 'gnome-rounded-blur' library for live window blur with rounded corners. Currently using zero-korner static blur."
-            )
-            dyn_icon = Gtk.Image.new_from_icon_name("software-update-available-symbolic")
-            dyn_row.add_prefix(dyn_icon)
+            container.add(row)
+        return row
 
-            inst_btn = Gtk.Button(label="Install (AUR)")
-            inst_btn.add_css_class("suggested-action")
-            inst_btn.add_css_class("pill")
-            inst_btn.connect("clicked", lambda *a: self._install_rounded_blur())
-            dyn_row.add_suffix(inst_btn)
-            comm_group.add(dyn_row)
+    def _expander(self, group, title, subtitle=None, get=None, set=None):
+        exp = Adw.ExpanderRow(title=title)
+        if subtitle:
+            exp.set_subtitle(subtitle)
+        if get is not None:
+            exp.set_show_enable_switch(True)
+            exp.set_enable_expansion(bool(get()))
+            exp.connect("notify::enable-expansion", lambda r, p: set(r.get_enable_expansion()))
+        self._note(title, subtitle)
+        return self._add(group, exp)
 
-        top_group = Adw.PreferencesGroup(title="Integrated Hardware Blur Engine")
-        page.add(top_group)
+    def _switch(self, group, title, subtitle, get, set):
+        row = Adw.SwitchRow(title=title)
+        if subtitle:
+            row.set_subtitle(subtitle)
+        row.set_active(bool(get()))
+        row.connect("notify::active", lambda r, p: set(r.get_active()))
+        self._note(title, subtitle)
+        return self._add(group, row)
 
-        blur_en = Adw.SwitchRow(title="Enable Global Blur", subtitle="Dynamic GPU-accelerated frosted glass blur")
-        blur_en.set_active(self.bridge.get_blur_enabled())
-        blur_en.connect("notify::active", lambda s, p: self.bridge.set_blur_enabled(s.get_active()))
-        top_group.add(blur_en)
+    def _spin(self, group, title, subtitle, lower, upper, step, get, set, digits=0):
+        val = float(get())
+        val = max(float(lower), min(float(upper), round(val, digits)))
+        adj = Gtk.Adjustment(value=val, lower=lower, upper=upper, step_increment=step,
+                             page_increment=step * 5, page_size=0)
+        row = Adw.SpinRow(title=title, adjustment=adj, digits=digits, numeric=True)
+        if subtitle:
+            row.set_subtitle(subtitle)
+        row.set_update_policy(Gtk.SpinButtonUpdatePolicy.IF_VALID)
 
-        tune_group = Adw.PreferencesGroup(title="Gaussian Kernel and Surface Tuning")
-        page.add(tune_group)
+        def changed(r, _p):
+            v = r.get_value()
+            set(int(round(v)) if digits == 0 else round(v, digits))
+        row.connect("notify::value", changed)
+        self._compact_spin(row)
+        self._note(title, subtitle)
+        return self._add(group, row)
 
-        tune_group.add(create_spin_row("Global Glass Opacity", "Master opacity for all glass surfaces (dock, top bar, menus). Overrides per-surface opacity when not at default (0.5).", 0.0, 1.0, 0.05, self.bridge.get_global_opacity(), digits=2, on_change=self.bridge.set_global_opacity))
-        tune_group.add(create_spin_row("Blur Sigma Radius", "Gaussian blur spread intensity (0 = no blur)", 0, 80, 2, self.bridge.get_blur_sigma(), digits=0, on_change=self.bridge.set_blur_sigma))
-        tune_group.add(create_spin_row("Glass Brightness Multiplier", "Luminance factor behind glass surfaces (0 = fully dark)", 0.0, 1.0, 0.05, self.bridge.get_blur_brightness(), digits=2, on_change=self.bridge.set_blur_brightness))
-        tune_group.add(create_spin_row("Film Grain and Noise", "Subtle analog texture on glass surfaces", 0.0, 0.5, 0.02, self.bridge.get_blur_noise_amount(), digits=2, on_change=self.bridge.set_blur_noise_amount))
-        tune_group.add(create_spin_row("Application Window Opacity", "Translucency factor for window surfaces (0.84 recommended for frosted glass)", 0.5, 1.0, 0.02, self.bridge.get_app_opacity(), digits=2, on_change=self.bridge.set_app_opacity))
+    @staticmethod
+    def _compact_spin(row):
+        # libadwaita lets the spin button grow across the row; keep it a small stepper
+        stack = [row]
+        while stack:
+            w = stack.pop()
+            if isinstance(w, Gtk.SpinButton):
+                w.set_hexpand(True)
+                w.set_halign(Gtk.Align.END)
+                w.set_valign(Gtk.Align.CENTER)
+                k = w.get_first_child()
+                while k:
+                    k.set_valign(Gtk.Align.CENTER)
+                    k = k.get_next_sibling()
+                w.set_width_chars(5)
+                w.set_max_width_chars(6)
+                w.set_property("xalign", 1.0) if w.find_property("xalign") else None
+                return
+            c = w.get_first_child()
+            while c:
+                stack.append(c)
+                c = c.get_next_sibling()
 
-        surf_group = Adw.PreferencesGroup(title="Target Desktop Surfaces")
-        page.add(surf_group)
+    def _combo(self, group, title, subtitle, options, get, set):
+        """options: [(value, label)]"""
+        values = [v for v, _ in options]
+        row = Adw.ComboRow(title=title, model=Gtk.StringList.new([l for _, l in options]))
+        if subtitle:
+            row.set_subtitle(subtitle)
+        cur = get()
+        row.set_selected(values.index(cur) if cur in values else 0)
+        row.connect("notify::selected", lambda r, p: set(values[r.get_selected()]))
+        self._note(title, subtitle)
+        return self._add(group, row)
 
-        for title, sub, getter, setter in [
-            ("Top Menu Bar Blur", "Apply dynamic frosted blur behind the top panel", self.bridge.get_blur_panel, self.bridge.set_blur_panel),
-            ("Dock Pill Blur", "Apply Gaussian glass blur behind dock pill", self.bridge.get_blur_dock, self.bridge.set_blur_dock),
-            ("Application Window Blur", "Apply dynamic frosted glass blur behind active application windows", self.bridge.get_blur_applications, self.bridge.set_blur_applications),
-            ("Activities Overview Blur", "Blur desktop wallpaper during window overview", self.bridge.get_blur_overview, self.bridge.set_blur_overview),
-            ("App Folder Modal Blur", "Blur background dialogs behind app drawer folders", self.bridge.get_blur_appfolder, self.bridge.set_blur_appfolder)
+    def _color(self, group, title, subtitle, get, set, as_hex=True):
+        row = Adw.ActionRow(title=title)
+        if subtitle:
+            row.set_subtitle(subtitle)
+        btn = Gtk.ColorDialogButton.new(Gtk.ColorDialog(with_alpha=not as_hex))
+        btn.set_valign(Gtk.Align.CENTER)
+        btn.set_rgba(_rgba(get() or ("#ffffff" if as_hex else "rgba(255,255,255,0.2)"), "#ffffff"))
+
+        def changed(b, _p):
+            c = b.get_rgba()
+            if as_hex:
+                set("#%02x%02x%02x" % tuple(int(round(max(0, min(1, x)) * 255)) for x in (c.red, c.green, c.blue)))
+            else:
+                set(c.to_string())
+        btn.connect("notify::rgba", changed)
+        row.add_suffix(btn)
+        row.set_activatable_widget(btn)
+        self._note(title, subtitle)
+        return self._add(group, row)
+
+    def _button_row(self, group, title, subtitle, label, callback, style=None):
+        row = Adw.ActionRow(title=title)
+        if subtitle:
+            row.set_subtitle(subtitle)
+        btn = Gtk.Button(label=label, valign=Gtk.Align.CENTER)
+        if style:
+            btn.add_css_class(style)
+        btn.connect("clicked", lambda *a: callback())
+        row.add_suffix(btn)
+        self._note(title, subtitle)
+        return self._add(group, row)
+
+    def _info_row(self, group, title, subtitle, value):
+        row = Adw.ActionRow(title=title)
+        if subtitle:
+            row.set_subtitle(subtitle)
+        lbl = Gtk.Label(label=value, valign=Gtk.Align.CENTER)
+        lbl.add_css_class("dimmed")
+        row.add_suffix(lbl)
+        self._note(title, subtitle)
+        return self._add(group, row)
+
+    # ── pages ───────────────────────────────────────────────────────────
+    def _build_all_pages(self):
+        self._index.clear()
+        self._previews.clear()
+        self._legacy_widgets.clear()
+        self._build_general_page()
+        self._build_appearance_page()
+        self._build_glass_page()
+        self._build_menubar_page()
+        self._build_controlcenter_page()
+        self._build_dock_page()
+        self._build_windows_page()
+        self._build_spotlight_page()
+        self._build_lock_page()
+
+    def _reload_all_pages(self):
+        cur = self.stack.get_visible_child_name() or "general"
+        while (child := self.stack.get_first_child()) is not None:
+            self.stack.remove(child)
+        self._build_all_pages()
+        self.stack.set_visible_child_name(cur)
+
+    # General ---------------------------------------------------------------
+    def _build_general_page(self):
+        page = self._page("general")
+
+        hero = self._group(page)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER)
+        box.add_css_class("mak-hero")
+        logo = Gtk.Image.new_from_icon_name("mak-app")
+        logo.set_pixel_size(72)
+        box.append(logo)
+        title = Gtk.Label(label="Mak")
+        title.add_css_class("title-2")
+        box.append(title)
+        sub = Gtk.Label(label="The macOS desktop for GNOME. Turn parts on or off, back up your setup, or start fresh.",
+                        wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=48)
+        sub.add_css_class("dimmed")
+        box.append(sub)
+        hero.add(box)
+
+        comp = self._group(page, "Components")
+        for title, sub, icon, tint, get, set in [
+            ("Dock", "Floating dock with magnification", "view-app-grid-symbolic", "indigo",
+             self.bridge.get_dock_enabled, self.bridge.set_dock_enabled),
+            ("Menu Bar", "Apple menu, app name and status items", "focus-top-bar-symbolic", "blue",
+             self.bridge.get_topbar_enabled, self.bridge.set_topbar_enabled),
+            ("Spotlight", "Search apps, windows, files and more", "system-search-symbolic", "purple",
+             self.bridge.get_spotlight_enabled, self.bridge.set_spotlight_enabled),
+            ("Window Gaps", "Space around tiled and maximized windows", "focus-windows-symbolic", "orange",
+             self.bridge.get_gaps_enabled, self.bridge.set_gaps_enabled),
+            ("Rounded Corners", "Continuous window corners and shadows", "window-new-symbolic", "green",
+             self.bridge.get_corners_enabled, self.bridge.set_corners_enabled),
+            ("Blur", "Frosted glass behind shell surfaces", "weather-clear-night-symbolic", "cyan",
+             self.bridge.get_blur_enabled, self.bridge.set_blur_enabled),
         ]:
-            sw = Adw.SwitchRow(title=title, subtitle=sub)
-            sw.set_active(getter())
-            sw.connect("notify::active", lambda s, p, fn=setter: fn(s.get_active()))
-            surf_group.add(sw)
+            row = self._switch(comp, title, sub, get, set)
+            row.add_prefix(self._cat_icon(icon, tint))
 
-        surf_group.add(create_spin_row("Dock Blur Radius", "Gaussian blur radius inside dock liquid glass shader", 0, 60, 1, self.bridge.get_dock_blur_radius(), digits=0, on_change=self.bridge.set_dock_blur_radius))
-        surf_group.add(create_spin_row("Application Window Blur Radius", "Gaussian blur radius inside application window liquid glass shader", 0, 100, 1, self.bridge.get_app_blur_radius(), digits=0, on_change=self.bridge.set_app_blur_radius))
+        backup = self._group(page, "Backup", "Save every Mak setting to a file, or restore one.")
+        self._button_row(backup, "Export Settings", None, "Export…", self._on_export_settings)
+        self._button_row(backup, "Import Settings", None, "Import…", self._on_import_settings)
 
-        # ── Liquid Glass Optical Refraction Shader ──
-        liq_group = Adw.PreferencesGroup(
-            title="Liquid Glass Refraction and Dispersion Shader",
-            description="Hardware-accelerated Snell-law optical refraction, specular rim highlights, and chromatic edge splitting."
-        )
-        page.add(liq_group)
+        maint = self._group(page, "Maintenance")
+        # The extension only exists inside GNOME Shell (not under Hyprland or other sessions).
+        if "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":"):
+            self._button_row(maint, "Reload Shell Extension", "Restart Mak's GNOME Shell modules", "Reload",
+                             self._reload_extension)
+        self._button_row(maint, "Reset All Settings", "Restore Mak's default macOS look and behavior",
+                         "Reset…", self._confirm_reset, "destructive-action")
 
-        liq_en = Adw.SwitchRow(
-            title="Enable Liquid Glass Refraction",
-            subtitle="Physics-based ray refraction that dynamically bends wallpaper and windows through glass edges"
-        )
-        liq_en.set_active(self.bridge.get_blur_liquid_glass())
-        liq_en.connect("notify::active", lambda s, p: self.bridge.set_blur_liquid_glass(s.get_active()))
-        liq_group.add(liq_en)
+    # Appearance ------------------------------------------------------------
+    def _choice(self, title, subtitle, draw, selected, on_click, width=168, height=108):
+        btn = Gtk.Button()
+        btn.add_css_class("mak-choice")
+        btn.set_halign(Gtk.Align.CENTER)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        area = Gtk.DrawingArea(content_width=width, content_height=height)
+        area.add_css_class("mak-thumb")
+        area.set_overflow(Gtk.Overflow.HIDDEN)
+        area.set_draw_func(lambda a, cr, w, h: draw(cr, w, h))
+        box.append(area)
+        lbl = Gtk.Label(label=title)
+        lbl.add_css_class("mak-choice-title")
+        box.append(lbl)
+        if subtitle:
+            s = Gtk.Label(label=subtitle)
+            s.add_css_class("caption")
+            s.add_css_class("dimmed")
+            box.append(s)
+        btn.set_child(box)
+        if selected:
+            btn.add_css_class("selected")
+        btn.connect("clicked", lambda *a: on_click())
+        self._previews.append(area)
+        return btn
 
-        liq_group.add(create_spin_row("Refraction Strength", "Optical bending scale along curved edges", 0.0, 1.0, 0.02, self.bridge.get_blur_refraction_strength(), digits=2, on_change=self.bridge.set_blur_refraction_strength))
-        liq_group.add(create_spin_row("Chromatic Color Dispersion", "Prism RGB channel wavelength splitting on glass bevels", 0.0, 0.5, 0.01, self.bridge.get_blur_chromatic_dispersion(), digits=2, on_change=self.bridge.set_blur_chromatic_dispersion))
+    @staticmethod
+    def _set_selected(buttons, key):
+        for k, b in buttons.items():
+            if k == key:
+                b.add_css_class("selected")
+            else:
+                b.remove_css_class("selected")
 
-    # ── 7. GLASS REFRACTION & SURFACE TINTING ────────────────────────────
-    def _build_tinting_page(self):
-        page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "tinting", "Surface Tint and Glass", "color-select-symbolic")
-        self._add_nav_item("tinting", "Surface Tint and Glass", "color-select-symbolic")
+    def _accent(self):
+        try:
+            return self.iface.get_string("accent-color") or "blue"
+        except Exception:
+            return "blue"
 
-        # ── Group 1: Dock Glass and Surface Tint ──
-        dock_group = Adw.PreferencesGroup(
-            title="Dock Glass and Surface Tint",
-            description="Fine-tune frosted blur, physical edge refraction, glass thickness, and color tinting on the floating dock:"
-        )
-        page.add(dock_group)
+    def _is_dark(self):
+        return Adw.StyleManager.get_default().get_dark()
 
-        d_blur = Adw.SwitchRow(
-            title="Dock Hardware Glass Blur",
-            subtitle="Enable hardware-accelerated Gaussian optical blur behind dock"
-        )
-        d_blur.set_active(self.bridge.get_dock_blur())
-        d_blur.connect("notify::active", lambda s, p: self.bridge.set_dock_blur(s.get_active()))
-        dock_group.add(d_blur)
+    def _redraw_previews(self):
+        for a in self._previews:
+            a.queue_draw()
 
-        dock_group.add(create_spin_row("Dock Blur Radius", "Gaussian blur radius in pixels behind the dock pill", 0, 100, 1, self.bridge.get_dock_blur_radius(), digits=0, on_change=self.bridge.set_dock_blur_radius))
-        dock_group.add(create_spin_row("Dock Level of Glass", "Optical depth and frosted glass refraction intensity", 0.0, 1.0, 0.05, self.bridge.get_dock_glass_level(), digits=2, on_change=self.bridge.set_dock_glass_level))
-        dock_group.add(create_spin_row("Dock Edge Refraction Bending", "Snell-law optical curvature bending scale along dock glass perimeter", 0.0, 1.0, 0.02, self.bridge.get_dock_edge_bending(), digits=2, on_change=self.bridge.set_dock_edge_bending))
-        dock_group.add(create_color_row("Dock Glass Tint Color", "Color tint layer blended over the dock optical glass", self.bridge.get_dock_tint_color(), as_hex=True, on_change=self.bridge.set_dock_tint_color))
-        dock_group.add(create_spin_row("Dock Tint Strength", "Opacity and saturation strength of the dock color tint layer", 0.0, 1.0, 0.02, self.bridge.get_dock_tint_strength(), digits=2, on_change=self.bridge.set_dock_tint_strength))
-        dock_group.add(create_spin_row("Dock Glass Corner Radius", "Curvature radius in pixels for the floating dock pill", 0, 40, 1, self.bridge.get_dock_corner_radius(), digits=0, on_change=self.bridge.set_dock_corner_radius))
+    def _on_accent_changed_externally(self):
+        self._redraw_previews()
+        if getattr(self, "_accent_buttons", None):
+            self._sync_accent_dots()
 
-        # ── Group 2: Control Center and Quick Settings Glass ──
-        cc_group = Adw.PreferencesGroup(
-            title="Control Center and Quick Settings Glass",
-            description="Customize glass refraction, individual toggle capsules, tinting, and typography in the Control Center:"
-        )
-        page.add(cc_group)
+    def _build_appearance_page(self):
+        page = self._page("appearance")
+        engine_ok = self.bridge.has_design_engine()
 
-        cc_blur = Adw.SwitchRow(
-            title="Control Center Hardware Glass Blur",
-            subtitle="Enable hardware-accelerated liquid glass on Quick Settings card"
-        )
-        cc_blur.set_active(self.bridge.get_cc_blur())
-        cc_blur.connect("notify::active", lambda s, p: self.bridge.set_cc_blur(s.get_active()))
-        cc_group.add(cc_blur)
+        # macOS version chooser
+        ver = self._group(page, "macOS Version",
+                          "Mak recreates this release across GTK 3 and 4, libadwaita, Flatpak, Electron and the shell.")
+        self._note("Tahoe Golden Gate Mojave macOS 26 27 10.14 version design")
+        chooser = Gtk.Box(spacing=28, halign=Gtk.Align.CENTER, homogeneous=True)
+        chooser.add_css_class("mak-chooser")
+        cur = self.bridge.get_design_version()
+        self._version_buttons = {}
+        for key, name, num in (("tahoe", "Tahoe", "macOS 26"), ("goldengate", "Golden Gate", "macOS 27"),
+                               ("mojave", "Mojave", "macOS 10.14")):
+            b = self._choice(
+                name, num,
+                lambda cr, w, h, k=key: draw_version_preview(cr, w, h, k, self._is_dark(), self._accent()),
+                key == cur, lambda k=key: self._on_version(k), width=176, height=114)
+            self._version_buttons[key] = b
+            chooser.append(b)
+        card = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        card.add_css_class("boxed-list")
+        holder = Gtk.ListBoxRow(activatable=False, selectable=False)
+        holder.set_child(chooser)
+        card.append(holder)
+        ver.add(card)
+        if not engine_ok:
+            chooser.set_sensitive(False)
+            ver.set_description("The design engine schema is not installed. Reinstall Mak to enable version switching.")
 
-        cc_group.add(create_spin_row("Control Center Blur Radius", "Gaussian blur radius in pixels for Quick Settings popup", 0, 100, 1, self.bridge.get_cc_blur_radius(), digits=0, on_change=self.bridge.set_cc_blur_radius))
-        cc_group.add(create_spin_row("Control Center Glass Refraction", "Optical refraction depth and bevel intensity for Quick Settings", 0.0, 1.0, 0.05, self.bridge.get_cc_glass_level(), digits=2, on_change=self.bridge.set_cc_glass_level))
-        cc_group.add(create_color_row("Quick Settings Capsule Tint Color", "Hex color tint layer applied to Quick Settings toggles and submenus", self.bridge.get_cc_tint_color(), as_hex=True, on_change=self.bridge.set_cc_tint_color))
-        cc_group.add(create_spin_row("Quick Settings Tint Strength", "Opacity factor of the Quick Settings color tint layer", 0.0, 1.0, 0.02, self.bridge.get_cc_tint_strength(), digits=2, on_change=self.bridge.set_cc_tint_strength))
-        cc_group.add(create_spin_row("Control Center Corner Radius", "Curvature radius in pixels for Quick Settings card", 10, 40, 1, self.bridge.get_cc_radius(), digits=0, on_change=self.bridge.set_cc_radius))
-        cc_group.add(create_color_row("Control Center Text Color", "Explicit typography color for Quick Settings labels and sliders", self.bridge.get_control_center_text_color(), as_hex=True, on_change=self.bridge.set_control_center_text_color))
-        cc_group.add(create_color_row("Control Center Icon Color", "Explicit symbolic icon color for Quick Settings toggles", self.bridge.get_control_center_icon_color(), as_hex=True, on_change=self.bridge.set_control_center_icon_color))
+        # Appearance
+        app = self._group(page, "Appearance")
+        self._note("Appearance light dark auto")
+        tiles = Gtk.Box(spacing=22, halign=Gtk.Align.CENTER, homogeneous=True)
+        tiles.add_css_class("mak-chooser")
+        cur_mode = self.bridge.get_design_appearance()
+        self._appearance_buttons = {}
+        for key, name in (("light", "Light"), ("dark", "Dark"), ("auto", "Auto")):
+            b = self._choice(
+                name, None,
+                lambda cr, w, h, k=key: draw_appearance_preview(cr, w, h, k, self.bridge.get_design_version(), self._accent()),
+                key == cur_mode, lambda k=key: self._on_appearance(k), width=92, height=60)
+            self._appearance_buttons[key] = b
+            tiles.append(b)
+        tiles_card = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        tiles_card.add_css_class("boxed-list")
+        tr = Gtk.ListBoxRow(activatable=False, selectable=False)
+        tr.set_child(tiles)
+        tiles_card.append(tr)
+        app.add(tiles_card)
 
-        # ── Group 3: Menus and Popups Glass and Tint ──
-        menu_group = Adw.PreferencesGroup(
-            title="Menus and Popups Glass and Tint",
-            description="Configure liquid glass blur, tint overlay, and typography on Kiwi menu, dropdowns, and calendar:"
-        )
-        page.add(menu_group)
+        # Accent / glass / sidebar / text
+        look = self._group(page)
+        acc_row = Adw.ActionRow(title="Accent Color")
+        self._note("Accent Color highlight color")
+        dots = Gtk.Box(spacing=7, valign=Gtk.Align.CENTER)
+        self._accent_buttons = {}
+        for key, name, _hex in ACCENTS:
+            b = Gtk.Button(tooltip_text=name, valign=Gtk.Align.CENTER)
+            b.add_css_class("mak-accent")
+            b.add_css_class("accent-" + key)
+            dot = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            dot.add_css_class("mak-accent-dot")
+            b.set_child(dot)
+            b.connect("clicked", lambda _b, k=key: self._on_accent(k))
+            self._accent_buttons[key] = b
+            dots.append(b)
+        acc_row.add_suffix(dots)
+        self._accent_row = acc_row
+        look.add(acc_row)
+        self._sync_accent_dots()
 
-        m_blur = Adw.SwitchRow(
-            title="Menu Hardware Glass Blur",
-            subtitle="Enable hardware-accelerated liquid glass on all popup menus and dropdowns"
-        )
-        m_blur.set_active(self.bridge.get_menu_blur())
-        m_blur.connect("notify::active", lambda s, p: self.bridge.set_menu_blur(s.get_active()))
-        menu_group.add(m_blur)
+        icon_styles = [("MacTahoe-dark", "Default"), ("Mak-Icons-Dark", "Dark"),
+                       ("Mak-Icons-Clear-Dark", "Clear Dark"), ("Mak-Icons-Clear-Light", "Clear Light"),
+                       ("Mak-Icons-Tinted-blue", "Tinted")]
+        icon_styles = [(v, l) for v, l in icon_styles
+                       if any(os.path.isdir(os.path.join(r, v)) for r in
+                              (os.path.expanduser("~/.local/share/icons"), "/usr/share/icons"))]
 
-        menu_group.add(create_spin_row("Menu Blur Radius", "Gaussian blur radius in pixels for popup menus and calendar", 0, 100, 1, self.bridge.get_menu_blur_radius(), digits=0, on_change=self.bridge.set_menu_blur_radius))
-        menu_group.add(create_spin_row("Menu Glass Refraction", "Optical refraction and bevel depth for menu surfaces", 0.0, 1.0, 0.05, self.bridge.get_menu_glass_level(), digits=2, on_change=self.bridge.set_menu_glass_level))
-        menu_group.add(create_color_row("Menu Surface Tint Color", "Color tint layer blended over translucent menu surfaces", self.bridge.get_menu_tint_color(), as_hex=True, on_change=self.bridge.set_menu_tint_color))
-        menu_group.add(create_spin_row("Menu Tint Strength", "Opacity factor for the menu surface tint layer", 0.0, 1.0, 0.02, self.bridge.get_menu_tint_strength(), digits=2, on_change=self.bridge.set_menu_tint_strength))
-        menu_group.add(create_spin_row("Menu Corner Radius", "Curvature radius in pixels for context menus, Kiwi menu, and popups", 6, 32, 1, self.bridge.get_menu_corner_radius(), digits=0, on_change=self.bridge.set_menu_corner_radius))
-        menu_group.add(create_color_row("Menu Dropdowns Text Color", "Explicit text color for Kiwi menu, context menus, and popup dropdowns", self.bridge.get_menu_text_color(), as_hex=True, on_change=self.bridge.set_menu_text_color))
+        def icons_get():
+            return self.iface.get_string("icon-theme")
 
-        # ── Group 4: Desktop Context Menu Glass ──
-        desktop_group = Adw.PreferencesGroup(
-            title="Desktop Right-Click Context Menu Glass",
-            description="Independent glass refraction and tint controls for the desktop background context menu:"
-        )
-        page.add(desktop_group)
+        def icons_set(v):
+            if icons_get() != v:
+                self.iface.set_string("icon-theme", v)
 
-        dmenu_blur = Adw.SwitchRow(
-            title="Desktop Context Menu Glass",
-            subtitle="Enable liquid glass refraction on desktop right-click menu"
-        )
-        dmenu_blur.set_active(self.bridge.get_desktop_menu_blur())
-        dmenu_blur.connect("notify::active", lambda s, p: self.bridge.set_desktop_menu_blur(s.get_active()))
-        desktop_group.add(dmenu_blur)
+        self._combo(look, "Icon Style", "App, folder and file icons, like macOS's icon & widget style",
+                    icon_styles, icons_get, icons_set)
 
-        desktop_group.add(create_spin_row("Desktop Menu Blur Radius", "Gaussian blur radius in pixels for desktop context menu", 0, 100, 1, self.bridge.get_desktop_menu_blur_radius(), digits=0, on_change=self.bridge.set_desktop_menu_blur_radius))
-        desktop_group.add(create_spin_row("Desktop Menu Glass Refraction", "Optical refraction depth for desktop context menu", 0.0, 1.0, 0.05, self.bridge.get_desktop_menu_glass_level(), digits=2, on_change=self.bridge.set_desktop_menu_glass_level))
-        desktop_group.add(create_color_row("Desktop Menu Tint Color", "Color tint layer blended over desktop right-click menu", self.bridge.get_desktop_menu_tint_color(), as_hex=True, on_change=self.bridge.set_desktop_menu_tint_color))
-        desktop_group.add(create_spin_row("Desktop Menu Tint Strength", "Opacity factor for desktop menu tint layer", 0.0, 1.0, 0.02, self.bridge.get_desktop_menu_tint_strength(), digits=2, on_change=self.bridge.set_desktop_menu_tint_strength))
+        glass_row = Adw.ActionRow(title="Liquid Glass", subtitle="Clear glass shows more of what's behind it")
+        self._note("Liquid Glass", "clear tinted glass opacity")
+        gbox = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+        lc = Gtk.Label(label="Clear")
+        lc.add_css_class("mak-scale-label")
+        lc.add_css_class("dimmed")
+        lt = Gtk.Label(label="Tinted")
+        lt.add_css_class("mak-scale-label")
+        lt.add_css_class("dimmed")
+        gscale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.05)
+        gscale.set_draw_value(False)
+        gscale.set_size_request(150, -1)
+        gscale.set_value(self.bridge.get_design_glass_tint())
+        gscale.connect("value-changed", lambda s: self._debounce("glass", lambda: self.bridge.set_design_glass_tint(round(s.get_value(), 2))))
+        gbox.append(lc)
+        gbox.append(gscale)
+        gbox.append(lt)
+        glass_row.add_suffix(gbox)
+        look.add(glass_row)
 
-        # ── Group 5: Top Bar Glass and Item Colors ──
-        topbar_group = Adw.PreferencesGroup(
-            title="Top Bar Glass and Item Colors",
-            description="Fine-tune frosted glass blur, tint overlay, text, and symbol colors on the top panel:"
-        )
-        page.add(topbar_group)
+        sb_row = Adw.ActionRow(title="Sidebar Icon Size")
+        self._note("Sidebar Icon Size", "small medium large")
+        sizes = (("small", "Small"), ("medium", "Medium"), ("large", "Large"))
+        tg = Adw.ToggleGroup(valign=Gtk.Align.CENTER)
+        for key, name in sizes:
+            tg.add(Adw.Toggle(name=key, label=name))
+        tg.set_active_name(self.bridge.get_design_sidebar_size())
+        tg.connect("notify::active-name", lambda g, p: self.bridge.set_design_sidebar_size(g.get_active_name()))
+        sb_row.add_suffix(tg)
+        look.add(sb_row)
 
-        tb_blur = Adw.SwitchRow(
-            title="Top Bar Frosted Glass Blur",
-            subtitle="Dynamic frosted blur effect behind the top panel"
-        )
-        tb_blur.set_active(self.bridge.get_topbar_blur())
-        tb_blur.connect("notify::active", lambda s, p: self.bridge.set_topbar_blur(s.get_active()))
-        topbar_group.add(tb_blur)
+        txt_row = Adw.ActionRow(title="Text Size")
+        self._note("Text Size", "font scale")
+        tbox = Gtk.Box(spacing=8, valign=Gtk.Align.CENTER)
+        small = Gtk.Label(label="A")
+        small.add_css_class("caption")
+        big = Gtk.Label(label="A")
+        big.add_css_class("title-4")
+        tscale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.8, 1.4, 0.05)
+        tscale.set_draw_value(False)
+        tscale.set_size_request(150, -1)
+        tscale.add_mark(1.0, Gtk.PositionType.BOTTOM, None)
+        tscale.set_value(self.bridge.get_design_font_scale())
+        tscale.connect("value-changed", lambda s: self._debounce("font", lambda: self.bridge.set_design_font_scale(round(s.get_value(), 2))))
+        tbox.append(small)
+        tbox.append(tscale)
+        tbox.append(big)
+        txt_row.add_suffix(tbox)
+        look.add(txt_row)
 
-        topbar_group.add(create_spin_row("Top Bar Blur Radius", "Gaussian blur radius for the top panel", 5, 100, 1, self.bridge.get_topbar_blur_radius(), digits=0, on_change=self.bridge.set_topbar_blur_radius))
-        topbar_group.add(create_color_row("Top Bar Glass Tint Color", "Hex color tint layer applied over the top panel glass", self.bridge.get_topbar_tint_color(), as_hex=True, on_change=self.bridge.set_topbar_tint_color))
-        topbar_group.add(create_spin_row("Top Bar Tint Strength", "Opacity factor for the top bar glass tint layer", 0.0, 1.0, 0.02, self.bridge.get_topbar_tint_strength(), digits=2, on_change=self.bridge.set_topbar_tint_strength))
-        topbar_group.add(create_color_row("Top Bar Text Color", "Explicit text and label color for top bar items, app title, and clock", self.bridge.get_topbar_text_color(), as_hex=True, on_change=self.bridge.set_topbar_text_color))
-        topbar_group.add(create_color_row("Top Bar Symbolic Icon Color", "Explicit symbolic icon color for top bar status indicators and menus", self.bridge.get_topbar_icon_color(), as_hex=True, on_change=self.bridge.set_topbar_icon_color))
+        self._switch(look, "Translucent Sidebars",
+                     "App sidebars show a live blur of whatever is behind the window, like macOS (GTK 4 apps)",
+                     self.bridge.get_design_window_glass, self.bridge.set_design_window_glass)
 
-        # ── Group 6: Application Windows Glass and Tint ──
-        app_group = Adw.PreferencesGroup(
-            title="Application Windows Glass and Tint",
-            description="Fine-tune frosted glass blur, window translucency, optical refraction, and color tinting on application windows in glassy themes:"
-        )
-        page.add(app_group)
+        # Chrome / Brave / Electron frame (needs the browser's theme set to GTK)
+        chrom = [("accent", "Match Accent Color"), ("default", "Neutral")] + [
+            (k, v["name"]) for k, v in theme_manager.CHROMIUM_ACCENT_PALETTES.items() if k not in ("default", "accent")]
+        chrom.append(("custom", "Custom Color"))
+        values = [v for v, _ in chrom]
 
-        app_blur = Adw.SwitchRow(
-            title="Application Window Hardware Glass Blur",
-            subtitle="Enable hardware-accelerated liquid glass and frosted blur on application windows"
-        )
-        app_blur.set_active(self.bridge.get_blur_applications())
-        app_blur.connect("notify::active", lambda s, p: self.bridge.set_blur_applications(s.get_active()))
-        app_group.add(app_blur)
+        def chrome_get():
+            v = self.bridge.get_chromium_topbar_accent()
+            return "custom" if v.startswith("#") else v
 
-        app_group.add(create_spin_row("Application Blur Radius", "Gaussian blur radius in pixels behind application windows", 0, 100, 1, self.bridge.get_app_blur_radius(), digits=0, on_change=self.bridge.set_app_blur_radius))
-        app_group.add(create_spin_row("Application Window Opacity", "Translucency factor for window surfaces in glassy mode", 0.50, 1.0, 0.02, self.bridge.get_app_opacity(), digits=2, on_change=self.bridge.set_app_opacity))
-        app_group.add(create_spin_row("Application Glass Refraction", "Optical refraction Snell-law bending and displacement intensity (0.5 = normal, 1.0+ = deep refraction)", 0.0, 3.0, 0.05, self.bridge.get_app_glass_level(), digits=2, on_change=self.bridge.set_app_glass_level))
-        app_group.add(create_spin_row("Application Chroma Feel", "Prism RGB color fringe splitting (chromatic dispersion feel) along window edges", 0.0, 1.5, 0.02, self.bridge.get_app_chroma(), digits=2, on_change=self.bridge.set_app_chroma))
-        app_group.add(create_spin_row("Application Glass Reflection", "Specular rim reflection and sheen highlights along window borders", 0.0, 1.0, 0.05, self.bridge.get_app_edge_reflection(), digits=2, on_change=self.bridge.set_app_edge_reflection))
-        app_group.add(create_color_row("Application Glass Tint Color", "Color tint layer blended over translucent window glass", self.bridge.get_app_tint_color(), as_hex=True, on_change=self.bridge.set_app_tint_color))
-        app_group.add(create_spin_row("Application Tint Strength", "Opacity and saturation factor for the application tint layer", 0.0, 1.0, 0.02, self.bridge.get_app_tint_strength(), digits=2, on_change=self.bridge.set_app_tint_strength))
-        app_group.add(create_spin_row("Application Window Corner Radius", "Curvature radius in pixels for application window corners", 0, 40, 1, self.bridge.get_app_corner_radius(), digits=0, on_change=self.bridge.set_app_corner_radius))
+        def chrome_set(v):
+            if v == "custom":
+                cur = self.bridge.get_chromium_topbar_accent()
+                v = cur if cur.startswith("#") else getattr(self, "_chrome_custom", "#26262b")
+            self.bridge.set_chromium_topbar_accent(v)
 
-    # ── 8. APPEARANCE & THEMES ────────────────────────────────────────────
-    def _build_theme_page(self):
-        page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "themes", "Appearance and Themes", "preferences-desktop-theme-symbolic")
-        self._add_nav_item("themes", "Appearance and Themes", "preferences-desktop-theme-symbolic")
+        chrome_row = self._combo(look, "Browser Title Bar", "Chrome, Brave and Chromium, with Appearance → Theme set to GTK",
+                                 chrom, chrome_get, chrome_set)
 
-        theme_group = Adw.PreferencesGroup(
-            title="Curated macOS Themes",
-            description="Select a theme to apply consistently across Shell, GTK 2, 3, 4 (Libadwaita), and Flatpak:"
-        )
-        page.add(theme_group)
+        def color_get():
+            v = self.bridge.get_chromium_topbar_accent()
+            return v if v.startswith("#") else getattr(self, "_chrome_custom", "#26262b")
 
+        def color_set(hexv):
+            self._chrome_custom = hexv
+            self.bridge.set_chromium_topbar_accent(hexv)
+            try:
+                chrome_row.set_selected(values.index("custom"))
+            except Exception:
+                pass
+
+        self._color(look, "Browser Title Bar Color", "Used when the title bar is set to Custom Color",
+                    color_get, color_set)
+
+        for w in (look,):
+            w.set_sensitive(engine_ok)
+        app.set_sensitive(engine_ok)
+
+        # Advanced: engine switch + legacy theme packs
+        adv = self._group(page, "Advanced")
+        eng = self._switch(adv, "Design Engine",
+                           "Generate themes from Apple's macOS design. Turn off to use the older theme packs.",
+                           self.bridge.get_design_engine, self._on_engine_toggled)
+        eng.set_sensitive(engine_ok)
+
+        legacy = self._expander(adv, "Theme Packs", "Older prebuilt themes, used when the design engine is off")
         current_theme = theme_manager.get_current_theme()
-        self.theme_radios = {}
+        first = None
         for key, info in theme_manager.THEMES.items():
-            row = Adw.ActionRow(title=info["name"], subtitle=info["description"])
-            btn = Gtk.CheckButton()
-            if self.theme_radios:
-                first_btn = list(self.theme_radios.values())[0]
-                btn.set_group(first_btn)
-            btn.set_active(key == current_theme)
-            btn.connect("toggled", self._on_theme_selected, key)
-            row.add_prefix(btn)
-            row.set_activatable_widget(btn)
-            self.theme_radios[key] = btn
-            theme_group.add(row)
-
-        sync_group = Adw.PreferencesGroup(title="Global Ecosystem Synchronization")
-        page.add(sync_group)
-
-        apply_row = Adw.ActionRow(
-            title="Apply Theme Globally",
-            subtitle="Synchronizes GTK 4 (Libadwaita), GTK 3, GTK 2, Shell User Theme, and Flatpak overrides"
-        )
-        apply_btn = Gtk.Button(label="Apply Globally")
-        apply_btn.add_css_class("suggested-action")
-        apply_btn.add_css_class("pill")
-        apply_btn.connect("clicked", self._apply_current_theme)
-        apply_row.add_suffix(apply_btn)
-        sync_group.add(apply_row)
-
-        self.theme_status_label = Gtk.Label(label="Theme is synchronized across all systems.")
-        self.theme_status_label.add_css_class("dim-label")
-        self.theme_status_label.set_margin_top(8)
-        sync_group.add(self.theme_status_label)
-
-        # ── Theme Flavors (Color Palettes) ──
-        flavor_group = Adw.PreferencesGroup(
-            title="Theme Flavors (Aesthetic Color Palettes)",
-            description="Curated color schemes (Catppuccin, Deep Teal, Rosé Pine, Tokyo Night, Nord, etc.). Flavors ONLY modify color tones; buttons, traffic lights, and geometry remain 100% untouched:"
-        )
-        page.add(flavor_group)
+            row = Adw.ActionRow(title=info["name"], subtitle=info.get("description", ""))
+            chk = Gtk.CheckButton()
+            if first is None:
+                first = chk
+            else:
+                chk.set_group(first)
+            chk.set_active(key == current_theme)
+            chk.connect("toggled", self._on_theme_selected, key)
+            row.add_prefix(chk)
+            row.set_activatable_widget(chk)
+            self._note(info["name"])
+            legacy.add_row(row)
 
         flavor_keys = list(theme_manager.THEME_FLAVORS.keys())
-        flavor_model = Gtk.StringList()
-        for k in flavor_keys:
-            flv = theme_manager.THEME_FLAVORS[k]
-            flavor_model.append(flv["name"])
-
-        flavor_row = Adw.ComboRow(
-            title="Active Color Flavor",
-            subtitle="Changes application background, headerbars, cards, and accent colors",
-            model=flavor_model
-        )
-        curr_flavor = self.bridge.get_theme_flavor()
-        if curr_flavor in flavor_keys:
-            init_idx = flavor_keys.index(curr_flavor)
-            flavor_row.set_selected(init_idx)
-            flv_init = theme_manager.THEME_FLAVORS[curr_flavor]
-            flavor_row.set_subtitle(f"{flv_init['subtitle']} • {flv_init['description']}")
-        else:
-            flavor_row.set_selected(0)
-
-        def _on_flavor_selected(row, param):
-            idx = row.get_selected()
-            if 0 <= idx < len(flavor_keys):
-                chosen_key = flavor_keys[idx]
-                flv = theme_manager.THEME_FLAVORS[chosen_key]
-                row.set_subtitle(f"{flv['subtitle']} • {flv['description']}")
-                self.bridge.set_theme_flavor(chosen_key)
-                self.theme_status_label.set_text(f"🎨 Applied {flv['name']} color flavor!")
-
-        flavor_row.connect("notify::selected", _on_flavor_selected)
-        flavor_group.add(flavor_row)
-
-        # Quick Flavor Swatch Cards
-        for k in flavor_keys:
-            flv = theme_manager.THEME_FLAVORS[k]
-            row = Adw.ActionRow(
-                title=flv["name"],
-                subtitle=f"{flv['subtitle']} • {flv['description']}"
-            )
-            
-            # Swatch Box with 3 dots: Window Bg, Card/Surface, and Accent color
-            swatch_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            swatch_box.set_valign(Gtk.Align.CENTER)
-            
-            # Use current dark/light mode for preview dots
-            curr_th = theme_manager.get_current_theme()
-            is_dark_curr = theme_manager.THEMES.get(curr_th, {}).get("is_dark", True)
-            mode_preview = flv["dark"] if is_dark_curr else flv["light"]
-            
-            colors_to_show = [
-                ("Window", mode_preview["window_bg"]),
-                ("Card", mode_preview["card_bg"]),
-                ("Accent", mode_preview["accent_color"])
-            ]
-            
-            for label, col in colors_to_show:
-                dot = Gtk.DrawingArea()
-                dot.set_size_request(20, 20)
-                dot.set_tooltip_text(f"{label}: {col}")
-                dot.set_draw_func(lambda da, cr, w, h, c=col: (
-                    cr.set_source_rgb(
-                        int(c[1:3], 16) / 255.0,
-                        int(c[3:5], 16) / 255.0,
-                        int(c[5:7], 16) / 255.0
-                    ),
-                    cr.arc(w / 2.0, h / 2.0, min(w, h) / 2.0 - 1, 0, 2 * 3.14159),
-                    cr.fill(),
-                    cr.set_source_rgba(0, 0, 0, 0.15),
-                    cr.arc(w / 2.0, h / 2.0, min(w, h) / 2.0 - 1, 0, 2 * 3.14159),
-                    cr.stroke()
-                ))
-                swatch_box.append(dot)
-            
-            select_btn = Gtk.Button(label="Apply")
-            select_btn.add_css_class("pill")
-            select_btn.set_valign(Gtk.Align.CENTER)
-            select_btn.connect("clicked", lambda b, key=k: (
-                flavor_row.set_selected(flavor_keys.index(key))
-            ))
-            
-            swatch_box.append(select_btn)
-            row.add_suffix(swatch_box)
-            row.set_activatable_widget(select_btn)
-            flavor_group.add(row)
-
-        # ── System Accent Color (GNOME & Libadwaita) ──
-        accent_group = Adw.PreferencesGroup(
-            title="System Accent Color",
-            description="System-wide macOS accent color for buttons, toggles, text selections, and Libadwaita apps:"
-        )
-        page.add(accent_group)
-
-        sys_accent_keys = ["blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"]
-        sys_accent_names = {
-            "blue": "Ocean Blue (#3584e4)",
-            "teal": "Teal (#2190a4)",
-            "green": "Apple Green (#3a944a)",
-            "yellow": "Sunflower (#e5a50a)",
-            "orange": "Sunset Orange (#ed5b00)",
-            "red": "Apple Red (#e01b24)",
-            "pink": "Nordic Pink (#d56199)",
-            "purple": "Mac Tahoe Purple (#9141ac)",
-            "slate": "Slate Charcoal (#5e5c64)",
-        }
-        sys_accent_colors = {
-            "blue": "#3584e4",
-            "teal": "#2190a4",
-            "green": "#3a944a",
-            "yellow": "#e5a50a",
-            "orange": "#ed5b00",
-            "red": "#e01b24",
-            "pink": "#d56199",
-            "purple": "#9141ac",
-            "slate": "#5e5c64",
-        }
-
-        sys_accent_model = Gtk.StringList()
-        for k in sys_accent_keys:
-            sys_accent_model.append(sys_accent_names[k])
-
-        sys_accent_row = Adw.ComboRow(
-            title="Desktop Interface Accent Color",
-            subtitle="Standard GNOME Shell and GTK desktop accent color",
-            model=sys_accent_model
-        )
-        curr_sys_acc = self.bridge.get_system_accent_color()
-        if curr_sys_acc in sys_accent_keys:
-            sys_accent_row.set_selected(sys_accent_keys.index(curr_sys_acc))
-        else:
-            sys_accent_row.set_selected(sys_accent_keys.index("blue") if "blue" in sys_accent_keys else 0)
-
-        def _on_sys_accent_selected(row, param):
-            idx = row.get_selected()
-            if 0 <= idx < len(sys_accent_keys):
-                acc_key = sys_accent_keys[idx]
-                self.bridge.set_system_accent_color(acc_key)
-                try:
-                    theme_manager.update_desktop_accent(acc_key)
-                except Exception as e:
-                    print(f"[Main] Error updating desktop accent: {e}")
-
-        sys_accent_row.connect("notify::selected", _on_sys_accent_selected)
-        accent_group.add(sys_accent_row)
-
-        sys_chips_row = Adw.ActionRow(
-            title="Accent Swatches",
-            subtitle="Click to immediately set the system accent tint"
-        )
-        sys_chips_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        sys_chips_box.set_margin_top(6)
-        sys_chips_box.set_margin_bottom(6)
-
-        for k in sys_accent_keys:
-            col = sys_accent_colors[k]
-            btn = Gtk.Button()
-            btn.set_tooltip_text(sys_accent_names[k])
-            btn.add_css_class("circular")
-            btn.set_size_request(24, 24)
-            dot = Gtk.DrawingArea()
-            dot.set_size_request(16, 16)
-            dot.set_draw_func(lambda da, cr, w, h, c=col: (
-                cr.set_source_rgb(
-                    int(c[1:3], 16) / 255.0,
-                    int(c[3:5], 16) / 255.0,
-                    int(c[5:7], 16) / 255.0
-                ),
-                cr.arc(w / 2.0, h / 2.0, min(w, h) / 2.0 - 1, 0, 2 * 3.14159),
-                cr.fill()
-            ))
-            btn.set_child(dot)
-            btn.connect("clicked", lambda b, key=k: (
-                sys_accent_row.set_selected(sys_accent_keys.index(key))
-            ))
-            sys_chips_box.append(btn)
-
-        sys_chips_row.add_suffix(sys_chips_box)
-        accent_group.add(sys_chips_row)
-
-        # ── Chromium and Brave Browser Topbar Accent ──
-        chrom_group = Adw.PreferencesGroup(
-            title="Chromium and Brave Browser Topbar Accent",
-            description="Customize top bar background frame color for Chrome, Brave, Chromium, and Electron while preserving native macOS traffic lights (ensure 'Use GTK' is active in browser appearance):"
-        )
-        page.add(chrom_group)
-
-        accent_model = Gtk.StringList()
-        accent_keys = list(theme_manager.CHROMIUM_ACCENT_PALETTES.keys())
-        for k in accent_keys:
-            info = theme_manager.CHROMIUM_ACCENT_PALETTES[k]
-            accent_model.append(info["name"])
-
-        chrom_row = Adw.ComboRow(
-            title="Browser Topbar Accent Color",
-            subtitle="Overrides browser topbar background frame color cleanly via GTK",
-            model=accent_model
-        )
-        curr_acc = self.bridge.get_chromium_topbar_accent()
-        if curr_acc in accent_keys:
-            chrom_row.set_selected(accent_keys.index(curr_acc))
-        else:
-            chrom_row.set_selected(0)
-
-        def _on_accent_selected(row, param):
-            idx = row.get_selected()
-            if 0 <= idx < len(accent_keys):
-                chosen_key = accent_keys[idx]
-                self.bridge.set_chromium_topbar_accent(chosen_key)
-
-        chrom_row.connect("notify::selected", _on_accent_selected)
-        chrom_group.add(chrom_row)
-
-        chips_row = Adw.PreferencesRow()
-        outer_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        outer_box.set_margin_top(12)
-        outer_box.set_margin_bottom(12)
-        outer_box.set_margin_start(16)
-        outer_box.set_margin_end(16)
-
-        header_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        lbl_title = Gtk.Label(label="Quick Color Palette", xalign=0)
-        lbl_title.add_css_class("heading")
-        lbl_sub = Gtk.Label(label="Click any chip to immediately apply the topbar frame accent", xalign=0)
-        lbl_sub.add_css_class("dim-label")
-        header_box.append(lbl_title)
-        header_box.append(lbl_sub)
-        outer_box.append(header_box)
-
-        chips_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        chips_box.set_valign(Gtk.Align.CENTER)
-        chips_box.set_halign(Gtk.Align.START)
-
-        for k in accent_keys:
-            info = theme_manager.CHROMIUM_ACCENT_PALETTES[k]
-            btn = Gtk.Button()
-            btn.set_tooltip_text(info["name"])
-            btn.add_css_class("circular")
-            btn.set_size_request(24, 24)
-            btn.set_valign(Gtk.Align.CENTER)
-            btn.set_halign(Gtk.Align.CENTER)
-            dot = Gtk.DrawingArea()
-            dot.set_size_request(16, 16)
-            dot.set_valign(Gtk.Align.CENTER)
-            dot.set_halign(Gtk.Align.CENTER)
-            color_hex = info["color"]
-            dot.set_draw_func(lambda da, cr, w, h, col=color_hex: (
-                cr.set_source_rgb(
-                    int(col[1:3], 16) / 255.0,
-                    int(col[3:5], 16) / 255.0,
-                    int(col[5:7], 16) / 255.0
-                ),
-                cr.arc(w / 2.0, h / 2.0, min(w, h) / 2.0 - 1, 0, 2 * 3.14159),
-                cr.fill()
-            ))
-            btn.set_child(dot)
-            btn.connect("clicked", lambda b, key=k: (
-                chrom_row.set_selected(accent_keys.index(key))
-            ))
-            chips_box.append(btn)
-
-        outer_box.append(chips_box)
-        chips_row.set_child(outer_box)
-        chrom_group.add(chips_row)
-
-        # ── Shell UI & Menu Styling (macOS Unified Design) ──
-        menu_group = Adw.PreferencesGroup(
-            title="macOS Shell UI and Menu Styling",
-            description="Fine-tune borders, corner curvature, and glass translucency across context menus, Kiwi menu, control center, and notifications:"
-        )
-        page.add(menu_group)
-
-        menu_group.add(create_spin_row("Menu Corner Radius", "Curvature radius in pixels for context menus, Kiwi menu, and popups", 6, 32, 1, self.bridge.get_menu_corner_radius(), digits=0, on_change=self.bridge.set_menu_corner_radius))
-        menu_group.add(create_spin_row("Menu Border Width", "Hairline stroke width in pixels", 0, 4, 1, self.bridge.get_menu_border_width(), digits=0, on_change=self.bridge.set_menu_border_width))
-        menu_group.add(create_spin_row("Menu Border Opacity", "Edge stroke alpha transparency factor", 0.0, 1.0, 0.02, self.bridge.get_menu_border_opacity(), digits=2, on_change=self.bridge.set_menu_border_opacity))
-
-        m_spec = Adw.SwitchRow(
-            title="Top Specular Highlight Rim",
-            subtitle="Render subtle 1px overhead light reflection along the upper glass bevel"
-        )
-        m_spec.set_active(self.bridge.get_menu_specular_highlight())
-        m_spec.connect("notify::active", lambda s, p: self.bridge.set_menu_specular_highlight(s.get_active()))
-        menu_group.add(m_spec)
-
-        menu_group.add(create_spin_row("Menu Glass Translucency", "Background darkness and glass opacity of menus", 0.2, 1.0, 0.05, self.bridge.get_menu_bg_opacity(), digits=2, on_change=self.bridge.set_menu_bg_opacity))
-        menu_group.add(create_spin_row("Control Center Corner Radius", "Curvature radius for Quick Settings popup card", 12, 40, 2, self.bridge.get_quick_settings_radius(), digits=0, on_change=self.bridge.set_quick_settings_radius))
-        menu_group.add(create_spin_row("Notification Banner Corner Radius", "Curvature radius for desktop notification cards", 8, 32, 1, self.bridge.get_notification_radius(), digits=0, on_change=self.bridge.set_notification_radius))
+        self._combo(legacy, "Color Flavor", "Recolors the theme pack",
+                    [(k, theme_manager.THEME_FLAVORS[k]["name"]) for k in flavor_keys],
+                    self.bridge.get_theme_flavor, self.bridge.set_theme_flavor)
+        self._button_row(legacy, "Apply Theme Pack", "GTK 2/3/4, shell theme and Flatpak overrides",
+                         "Apply", self._apply_current_theme)
+        self._legacy_widgets.append(legacy)
         self._theme_page_ready = True
+        self._sync_legacy_sensitivity()
+
+    def _debounce(self, name, fn, ms=180):
+        ids = self.__dict__.setdefault("_debounce_ids", {})
+        if ids.get(name):
+            GLib.source_remove(ids[name])
+
+        def run():
+            ids[name] = 0
+            fn()
+            return GLib.SOURCE_REMOVE
+        ids[name] = GLib.timeout_add(ms, run)
+
+    def _on_version(self, key):
+        self.bridge.set_design_version(key)
+        self._set_selected(self._version_buttons, key)
+        self._redraw_previews()
+        name = {"tahoe": "Tahoe", "goldengate": "Golden Gate", "mojave": "Mojave"}.get(key, key)
+        self._toast(f"Switching to macOS {name}…")
+
+    def _on_appearance(self, key):
+        self.bridge.set_design_appearance(key)
+        self._set_selected(self._appearance_buttons, key)
+
+    def _on_accent(self, key):
+        self.bridge.set_system_accent_color(key)
+        if not self.bridge.get_design_engine():
+            try:
+                theme_manager.update_desktop_accent(key)
+            except Exception as e:
+                print(f"[UI] legacy accent update failed: {e}")
+        self._sync_accent_dots()
+        self._redraw_previews()
+
+    def _sync_accent_dots(self):
+        cur = self._accent()
+        self._set_selected(self._accent_buttons, cur)
+        names = {k: n for k, n, _c in ACCENTS}
+        self._accent_row.set_subtitle(names.get(cur, cur.capitalize()))
+
+    def _on_engine_toggled(self, on):
+        self.bridge.set_design_engine(on)
+        self._sync_legacy_sensitivity()
+
+    def _sync_legacy_sensitivity(self):
+        on = self.bridge.has_design_engine() and self.bridge.get_design_engine()
+        for w in self._legacy_widgets:
+            w.set_sensitive(not on)
+            if on:
+                w.set_expanded(False)
 
     def _on_theme_selected(self, btn, key):
         if btn.get_active():
@@ -1588,165 +1164,574 @@ class MakAppWindow(Adw.ApplicationWindow):
         selected = getattr(self, "_selected_theme", theme_manager.get_current_theme())
         res = theme_manager.apply_global_theme(selected)
         if res.get("success"):
-            self.theme_status_label.set_text(f"✅ Successfully applied {theme_manager.THEMES[selected]['name']} globally!")
+            self._toast(f"Applied {theme_manager.THEMES[selected]['name']}")
         else:
-            self.theme_status_label.set_text("⚠️ Warning during theme sync. Check console logs.")
+            self._toast("The theme was applied with warnings. See the log for details.")
 
-    # ── 8. SYSTEM & INTEGRATION ───────────────────────────────────────────
-    def _build_system_page(self):
-        page = Adw.PreferencesPage()
-        self.stack.add_titled_with_icon(page, "system", "System", "preferences-system-details-symbolic")
-        self._add_nav_item("system", "System", "preferences-system-details-symbolic")
+    # Liquid Glass ------------------------------------------------------------
+    def _build_glass_page(self):
+        page = self._page("glass")
+        b = self.bridge
 
-        sys_group = Adw.PreferencesGroup(title="GNOME Shell Runtime Integration")
-        page.add(sys_group)
+        main = self._group(page, None, "Refraction, blur and tint for the menu bar, dock, menus and windows.")
+        self._switch(main, "Blur", "Frosted glass behind shell surfaces", b.get_blur_enabled, b.set_blur_enabled)
+        self._switch(main, "Refraction", "Bend what's behind the glass along its edges",
+                     b.get_blur_liquid_glass, b.set_blur_liquid_glass)
+        self._spin(main, "Refraction Strength", None, 0.0, 1.0, 0.02,
+                   b.get_blur_refraction_strength, b.set_blur_refraction_strength, 2)
+        self._spin(main, "Color Dispersion", "Prism fringe on glass edges", 0.0, 0.5, 0.01,
+                   b.get_blur_chromatic_dispersion, b.set_blur_chromatic_dispersion, 2)
 
-        ext_state = Adw.ActionRow(title="Mak Master Extension", subtitle="Unified GJS runtime handling all macOS subsystems")
-        state_badge = Gtk.Label(label="Active")
-        state_badge.add_css_class("pill")
-        state_badge.add_css_class("success")
-        ext_state.add_suffix(state_badge)
-        sys_group.add(ext_state)
+        installed = os.path.exists("/usr/lib/girepository-1.0/Blur-1.0.typelib")
+        if not installed:
+            try:
+                installed = subprocess.run(["pacman", "-Q", "gnome-rounded-blur"], capture_output=True).returncode == 0
+            except Exception:
+                installed = False
+        if installed:
+            self._info_row(main, "Live Window Blur", "gnome-rounded-blur", "Installed")
+        else:
+            self._button_row(main, "Live Window Blur", "Install gnome-rounded-blur for blur with rounded corners",
+                             "Install…", self._install_rounded_blur)
 
-        rst_row = Adw.ActionRow(title="Reload GNOME Shell Extension", subtitle="Trigger live reload of Mak GJS modules")
-        rst_btn = Gtk.Button(label="Reload Extension")
-        rst_btn.add_css_class("pill")
-        rst_btn.connect("clicked", lambda *a: self._reload_extension())
-        rst_row.add_suffix(rst_btn)
-        sys_group.add(rst_row)
+        surf = self._group(page, "Blur Behind")
+        engine_on = False
+        try:
+            engine_on = bool(b.get_design_engine())
+        except Exception:
+            pass
+        mb = self._switch(surf, "Menu Bar",
+                          "Off with the design engine: the menu bar is clear, as on macOS" if engine_on else None,
+                          b.get_blur_panel, b.set_blur_panel)
+        aw = self._switch(surf, "App Windows",
+                          "Off with the design engine: only the older glassy theme packs use it" if engine_on else None,
+                          b.get_blur_applications, b.set_blur_applications)
+        if engine_on:
+            mb.set_sensitive(False)
+            aw.set_sensitive(False)
+        self._switch(surf, "Overview", None, b.get_blur_overview, b.set_blur_overview)
+        self._switch(surf, "App Folders", None, b.get_blur_appfolder, b.set_blur_appfolder)
 
-        reset_all_row = Adw.ActionRow(
-            title="Reset All Settings to Defaults",
-            subtitle="Restore all Dock, Top Bar, Corners, Gaps, Blur, and Themes to authentic macOS defaults"
-        )
-        reset_all_btn = Gtk.Button(label="Reset Defaults")
-        reset_all_btn.add_css_class("destructive-action")
-        reset_all_btn.add_css_class("pill")
-        reset_all_btn.connect("clicked", lambda *a: self._on_reset_to_defaults())
-        reset_all_row.add_suffix(reset_all_btn)
-        sys_group.add(reset_all_row)
+        tune = self._group(page, "Fine-Tuning", "Per-surface blur, tint and depth. Dock and menu bar glass live on their own pages.")
+        eng = self._expander(tune, "Blur Engine", "Blur amount, brightness and grain")
+        self._spin(eng, "Glass Opacity", "Overall opacity of glass surfaces", 0.0, 1.0, 0.05,
+                   b.get_global_opacity, b.set_global_opacity, 2)
+        self._spin(eng, "Blur Radius", None, 0, 80, 2, b.get_blur_sigma, b.set_blur_sigma)
+        self._spin(eng, "Brightness", None, 0.0, 1.0, 0.05, b.get_blur_brightness, b.set_blur_brightness, 2)
+        self._spin(eng, "Grain", None, 0.0, 0.5, 0.02, b.get_blur_noise_amount, b.set_blur_noise_amount, 2)
 
-        # Configuration Management & Backups
-        config_group = Adw.PreferencesGroup(
-            title="Configuration Management and Backups",
-            description="Export and import your entire Mak configuration as a JSON file to easily save, share, or restore presets."
-        )
-        page.add(config_group)
+        cc = self._expander(tune, "Control Center", None, b.get_cc_blur, b.set_cc_blur)
+        self._spin(cc, "Blur Radius", None, 0, 100, 1, b.get_cc_blur_radius, b.set_cc_blur_radius)
+        self._spin(cc, "Refraction", None, 0.0, 1.0, 0.05, b.get_cc_glass_level, b.set_cc_glass_level, 2)
+        self._color(cc, "Tint Color", None, b.get_cc_tint_color, b.set_cc_tint_color)
+        self._spin(cc, "Tint Strength", None, 0.0, 1.0, 0.02, b.get_cc_tint_strength, b.set_cc_tint_strength, 2)
 
-        export_row = Adw.ActionRow(
-            title="Export Settings to JSON",
-            subtitle="Save all active Dock, Top Bar, Gaps, Corners, Blur, Tint, and Theme customizations"
-        )
-        exp_btn = Gtk.Button(label="Export JSON...")
-        exp_btn.set_icon_name("document-save-symbolic")
-        exp_btn.add_css_class("pill")
-        exp_btn.connect("clicked", lambda *a: self._on_export_settings())
-        export_row.add_suffix(exp_btn)
-        config_group.add(export_row)
+        menus = self._expander(tune, "Menus", "Menus, popovers and the calendar", b.get_menu_blur, b.set_menu_blur)
+        self._spin(menus, "Blur Radius", None, 0, 100, 1, b.get_menu_blur_radius, b.set_menu_blur_radius)
+        self._spin(menus, "Refraction", None, 0.0, 1.0, 0.05, b.get_menu_glass_level, b.set_menu_glass_level, 2)
+        self._color(menus, "Tint Color", None, b.get_menu_tint_color, b.set_menu_tint_color)
+        self._spin(menus, "Tint Strength", None, 0.0, 1.0, 0.02, b.get_menu_tint_strength, b.set_menu_tint_strength, 2)
+        self._spin(menus, "Opacity", None, 0.2, 1.0, 0.05, b.get_menu_bg_opacity, b.set_menu_bg_opacity, 2)
+        self._spin(menus, "Corner Radius", None, 6, 32, 1, b.get_menu_corner_radius, b.set_menu_corner_radius)
+        self._spin(menus, "Border Width", None, 0, 4, 1, b.get_menu_border_width, b.set_menu_border_width)
+        self._spin(menus, "Border Opacity", None, 0.0, 1.0, 0.02, b.get_menu_border_opacity, b.set_menu_border_opacity, 2)
+        self._switch(menus, "Top Highlight", "A thin light rim along the top edge",
+                     b.get_menu_specular_highlight, b.set_menu_specular_highlight)
+        self._color(menus, "Text Color", None, b.get_menu_text_color, b.set_menu_text_color)
 
-        import_row = Adw.ActionRow(
-            title="Import Settings from JSON",
-            subtitle="Restore full Mak configuration from an exported .json file"
-        )
-        imp_btn = Gtk.Button(label="Import JSON...")
-        imp_btn.set_icon_name("document-open-symbolic")
-        imp_btn.add_css_class("pill")
-        imp_btn.connect("clicked", lambda *a: self._on_import_settings())
-        import_row.add_suffix(imp_btn)
-        config_group.add(import_row)
+        dm = self._expander(tune, "Desktop Menu", "The desktop's right-click menu",
+                            b.get_desktop_menu_blur, b.set_desktop_menu_blur)
+        self._spin(dm, "Blur Radius", None, 0, 100, 1, b.get_desktop_menu_blur_radius, b.set_desktop_menu_blur_radius)
+        self._spin(dm, "Refraction", None, 0.0, 1.0, 0.05, b.get_desktop_menu_glass_level, b.set_desktop_menu_glass_level, 2)
+        self._color(dm, "Tint Color", None, b.get_desktop_menu_tint_color, b.set_desktop_menu_tint_color)
+        self._spin(dm, "Tint Strength", None, 0.0, 1.0, 0.02, b.get_desktop_menu_tint_strength, b.set_desktop_menu_tint_strength, 2)
+
+        aw = self._expander(tune, "App Windows", "Glass for application windows in glass themes")
+        self._spin(aw, "Blur Radius", None, 0, 100, 1, b.get_app_blur_radius, b.set_app_blur_radius)
+        self._spin(aw, "Window Opacity", None, 0.5, 1.0, 0.02, b.get_app_opacity, b.set_app_opacity, 2)
+        self._spin(aw, "Refraction", None, 0.0, 3.0, 0.05, b.get_app_glass_level, b.set_app_glass_level, 2)
+        self._spin(aw, "Color Fringe", None, 0.0, 1.5, 0.02, b.get_app_chroma, b.set_app_chroma, 2)
+        self._spin(aw, "Edge Reflection", None, 0.0, 1.0, 0.05, b.get_app_edge_reflection, b.set_app_edge_reflection, 2)
+        self._color(aw, "Tint Color", None, b.get_app_tint_color, b.set_app_tint_color)
+        self._spin(aw, "Tint Strength", None, 0.0, 1.0, 0.02, b.get_app_tint_strength, b.set_app_tint_strength, 2)
+        self._spin(aw, "Corner Radius", None, 0, 40, 1, b.get_app_corner_radius, b.set_app_corner_radius)
+
+    # Menu Bar ----------------------------------------------------------------
+    def _build_menubar_page(self):
+        page = self._page("menubar")
+        b = self.bridge
+
+        top = self._group(page)
+        self._switch(top, "Mak Menu Bar", "Replace GNOME's top bar with a macOS menu bar",
+                     b.get_topbar_enabled, b.set_topbar_enabled)
+
+        apple = self._group(page, "Apple Menu")
+        self._switch(apple, "Show Apple Menu", None, b.get_apple_menu_enabled, b.set_apple_menu_enabled)
+        self._combo(apple, "Logo", None,
+                    [("apple", "Apple"), ("arch", "Arch Linux"), ("fedora", "Fedora"), ("debian", "Debian"),
+                     ("ubuntu", "Ubuntu"), ("linux", "Tux")], b.get_apple_icon, b.set_apple_icon)
+        self._switch(apple, "Show App Name", "The active app's name next to the Apple menu",
+                     b.get_app_title_enabled, b.set_app_title_enabled)
+        self._switch(apple, "Hide Activities", None, b.get_hide_activities, b.set_hide_activities)
+        self._switch(apple, "Mac Shortcut Symbols", "Show shortcuts as ⌘ ⌥ ⌃ ⇧",
+                     b.get_macos_accelerators, b.set_macos_accelerators)
+        store = Adw.EntryRow(title="App Store Command")
+        store.set_text(b.get_app_store_cmd())
+        store.connect("changed", lambda e: b.set_app_store_cmd(e.get_text()))
+        self._note("App Store Command")
+        apple.add(store)
+
+        look = self._group(page, "Appearance")
+        opacity_holder = {}
+
+        def on_style(mode):
+            b.set_topbar_style_mode(mode)
+            if "row" in opacity_holder:
+                opacity_holder["row"].set_sensitive(mode == "frosted")
+        self._combo(look, "Style", None,
+                    [("transparent", "Clear"), ("frosted", "Frosted"), ("opaque", "Solid")],
+                    b.get_topbar_style_mode, on_style)
+        self._switch(look, "Blur", None, b.get_topbar_blur, b.set_topbar_blur)
+        self._spin(look, "Blur Radius", None, 5, 100, 1, b.get_topbar_blur_radius, b.set_topbar_blur_radius)
+        op = self._spin(look, "Frosted Opacity", None, 0.0, 1.0, 0.05, b.get_topbar_transparency, b.set_topbar_transparency, 2)
+        opacity_holder["row"] = op
+        op.set_sensitive(b.get_topbar_style_mode() == "frosted")
+        self._switch(look, "Pill Buttons", "Draw menu bar items as rounded pills",
+                     b.get_topbar_pill_style, b.set_topbar_pill_style)
+
+        colors = self._expander(look, "Colors", "Custom text, icon and tint colors")
+        self._color(colors, "Text", None, b.get_topbar_text_color, b.set_topbar_text_color)
+        self._color(colors, "Icons", None, b.get_topbar_icon_color, b.set_topbar_icon_color)
+        self._color(colors, "Tint", None, b.get_topbar_tint_color, b.set_topbar_tint_color)
+        self._spin(colors, "Tint Strength", None, 0.0, 1.0, 0.02, b.get_topbar_tint_strength, b.set_topbar_tint_strength, 2)
+
+    # Control Center ----------------------------------------------------------
+    def _build_controlcenter_page(self):
+        page = self._page("controlcenter")
+        b = self.bridge
+
+        items = self._group(page, "Menu Bar Items", "Choose what appears in the menu bar.")
+        self._switch(items, "Bluetooth Battery", "Battery levels of connected devices",
+                     b.get_topbar_bluetooth_battery, b.set_topbar_bluetooth_battery)
+        self._switch(items, "Now Playing", "Media controls with artwork",
+                     b.get_topbar_media_pill, b.set_topbar_media_pill)
+        self._switch(items, "Dynamic Island", "Media, volume and brightness in a live capsule",
+                     b.get_dynamic_island_enabled, b.set_dynamic_island_enabled)
+        self._switch(items, "Mak Menu", "Quick theme and feature toggles",
+                     b.get_topbar_mak_menu, b.set_topbar_mak_menu)
+        clip = self._expander(items, "Clipboard History", None, b.get_topbar_clipboard, b.set_topbar_clipboard)
+        self._spin(clip, "Items to Keep", None, 5, 100, 5, b.get_clipboard_history_size, b.set_clipboard_history_size)
+        self._switch(items, "Keep Awake Tile", "In Control Center: no dimming, locking or sleep",
+                     lambda: b.mak.get_boolean("quick-keep-awake"), lambda v: b.mak.set_boolean("quick-keep-awake", v))
+        self._switch(items, "Keep Awake", "Prevent sleep for a set time",
+                     b.get_topbar_caffeine, b.set_topbar_caffeine)
+        self._switch(items, "Power Saver", "Quick battery-saving controls",
+                     b.get_topbar_power_saver, b.set_topbar_power_saver)
+        self._switch(items, "Quick Note", "A small notepad that saves as you type",
+                     b.get_topbar_scratchpad, b.set_topbar_scratchpad)
+
+        bat = self._group(page, "Battery")
+        self._combo(bat, "Show Percentage", None,
+                    [("inside", "Inside Icon"), ("side", "Next to Icon"), ("hidden", "Off")],
+                    b.get_battery_percentage_mode, b.set_battery_percentage_mode)
+        self._switch(bat, "Color by Charge", "Green when charging, orange and red when low",
+                     b.get_battery_colored, b.set_battery_colored)
+
+        cc = self._group(page, "Control Center")
+        self._switch(cc, "Separate Glass Tiles", "Each control floats as its own piece of glass",
+                     b.get_quick_settings_pills_mode, b.set_quick_settings_pills_mode)
+        self._spin(cc, "Corner Radius", None, 10, 40, 1, b.get_cc_radius, b.set_cc_radius)
+        tiles = self._expander(cc, "Tiles", "Tile corners, tint and blur")
+        self._spin(tiles, "Corner Radius", None, 10, 30, 1, b.get_quick_settings_toggle_radius, b.set_quick_settings_toggle_radius)
+        self._spin(tiles, "Tint Strength", None, 0.0, 1.0, 0.05, b.get_quick_settings_toggle_tint, b.set_quick_settings_toggle_tint, 2)
+        self._spin(tiles, "Blur Radius", None, 5, 50, 1, b.get_quick_settings_blur_radius, b.set_quick_settings_blur_radius)
+        self._switch(cc, "Hide Lock Button", None, b.get_hide_lock_button, b.set_hide_lock_button)
+        self._switch(cc, "Hide Power Button", None, b.get_hide_power_button, b.set_hide_power_button)
+        self._switch(cc, "Hide Settings Button", None, b.get_hide_settings_button, b.set_hide_settings_button)
+        cols = self._expander(cc, "Colors", "Custom text and icon colors")
+        self._color(cols, "Text", None, b.get_control_center_text_color, b.set_control_center_text_color)
+        self._color(cols, "Icons", None, b.get_control_center_icon_color, b.set_control_center_icon_color)
+
+        notif = self._group(page, "Notifications")
+        self._spin(notif, "Banner Corner Radius", None, 8, 32, 1, b.get_notification_radius, b.set_notification_radius)
+
+    # Lock Screen -----------------------------------------------------------------
+    def _build_lock_page(self):
+        from settings_bridge import load_settings
+        page = self._page("lock")
+        ls = load_settings("org.gnome.shell.extensions.mak-lock", "mak-lock@local")
+        if ls is None:
+            g = self._group(page, "Lock Screen", "Run scripts/install-design.sh to install the Mak lock screen.")
+            return
+
+        def b(k): return (lambda: ls.get_boolean(k)), (lambda v: ls.set_boolean(k, v))
+        def i(k): return (lambda: ls.get_int(k)), (lambda v: ls.set_int(k, int(v)))
+        def st(k): return (lambda: ls.get_string(k)), (lambda v: ls.set_string(k, v))
+
+        def entry(group, title, key):
+            row = Adw.EntryRow(title=title)
+            row.set_text(ls.get_string(key))
+            row.connect("changed", lambda r: ls.set_string(key, r.get_text()))
+            self._note(title)
+            return self._add(group, row)
+
+        gen = self._group(page, "Lock Screen", "macOS-style lock. Super+L, the menu and suspend lock the screen.")
+        self._switch(gen, "Enable Lock Screen", "Provides screen locking without GDM", *b("provide-lock"))
+        self._switch(gen, "Show Password Field Immediately", "Otherwise appears after a key press or click", *b("prompt-always"))
+        entry(gen, "Message", "message")
+        entry(gen, "Password Placeholder", "placeholder")
+        self._switch(gen, "Notification Count", "Shows how many arrived while locked", *b("show-notifications"))
+
+        clk = self._group(page, "Clock")
+        self._combo(clk, "Position", None, [("top", "Top"), ("center", "Center")], *st("clock-position"))
+        self._combo(clk, "Format", None, [("auto", "System"), ("12h", "12-hour"), ("24h", "24-hour")], *st("clock-format"))
+        self._spin(clk, "Size", None, 48, 220, 2, *i("clock-size"))
+        self._spin(clk, "Weight", "100 thin – 900 black", 100, 900, 100, *i("clock-weight"))
+        entry(clk, "Font", "font")
+        self._switch(clk, "Show Date", None, *b("show-date"))
+        entry(clk, "Date Format (strftime)", "date-format")
+
+        bg = self._group(page, "Background and User")
+        self._spin(bg, "Wallpaper Blur", "0 keeps it sharp like macOS", 0, 100, 5, *i("blur"))
+        self._spin(bg, "Dim", "Percent", 0, 80, 2, *i("dim"))
+        self._switch(bg, "Show Avatar and Name", None, *b("show-user"))
+        self._spin(bg, "Avatar Size", None, 32, 160, 4, *i("avatar-size"))
+
+        tip = self._group(page, "Recovery")
+        self._info_row(tip, "Locked out?", "Ctrl+Alt+F3, log in, run: loginctl unlock-session", "")
+
+    # Dock ----------------------------------------------------------------------
+    def _build_dock_page(self):
+        page = self._page("dock")
+        b = self.bridge
+
+        top = self._group(page)
+        self._switch(top, "Mak Dock", "Replace GNOME's dash with a macOS dock", b.get_dock_enabled, b.set_dock_enabled)
+
+        size = self._group(page, "Size and Position")
+        self._spin(size, "Icon Size", None, 24, 128, 4, b.get_icon_size, b.set_icon_size)
+        self._combo(size, "Position on Screen", None,
+                    [("bottom", "Bottom"), ("left", "Left"), ("right", "Right"), ("top", "Top")],
+                    b.get_dock_position, b.set_dock_position)
+        self._combo(size, "Alignment", None, [("center", "Center"), ("start", "Start"), ("end", "End")],
+                    b.get_dock_alignment, b.set_dock_alignment)
+        more = self._expander(size, "Spacing and Scale")
+        self._spin(more, "Icon Spacing", None, 0, 48, 2, b.get_icon_spacing, b.set_icon_spacing)
+        self._spin(more, "Distance from Edge", None, 0, 24, 1, b.get_edge_margin, b.set_edge_margin)
+        self._spin(more, "Scale", None, 0.5, 2.0, 0.05, b.get_dock_scale, b.set_dock_scale, 2)
+        self._switch(more, "Shrink to Fit", "Scale down when the dock would overflow", b.get_auto_shrink, b.set_auto_shrink)
+
+        mag = self._group(page, "Magnification")
+        self._spin(mag, "Magnification", None, 1.0, 3.5, 0.1, b.get_magnification, b.set_magnification, 1)
+        self._spin(mag, "Spread", "How far the zoom reaches, in pixels", 40, 500, 10, b.get_zoom_range, b.set_zoom_range)
+        phys = self._expander(mag, "Motion", "Curve, springs and bounce")
+        self._spin(phys, "Curve Sharpness", None, 0.5, 5.0, 0.1, b.get_magnification_curve, b.set_magnification_curve, 1)
+        self._spin(phys, "Spring Tension", None, 0.1, 1.0, 0.05, b.get_spring_tension, b.set_spring_tension, 2)
+        self._spin(phys, "Spring Damping", None, 0.2, 1.0, 0.05, b.get_spring_damping, b.set_spring_damping, 2)
+        self._spin(phys, "Hover Lift", None, 0, 24, 2, b.get_hover_lift, b.set_hover_lift)
+        self._spin(phys, "Launch Bounce", "0 turns bouncing off", 0, 80, 5, b.get_bounce_height, b.set_bounce_height)
+        self._spin(phys, "Bounce Decay", None, 0.30, 0.95, 0.05, b.get_bounce_decay, b.set_bounce_decay, 2)
+
+        hide = self._group(page, "Hiding")
+        self._combo(hide, "Automatically Hide", None,
+                    [("never", "Never"), ("dodge", "When Windows Overlap"), ("always", "Always")],
+                    b.get_autohide_mode, b.set_autohide_mode)
+        hmore = self._expander(hide, "Timing", "Delay and edge pressure")
+        self._spin(hmore, "Hide Delay", "Milliseconds", 0, 2000, 50, b.get_hide_delay, b.set_hide_delay)
+        self._spin(hmore, "Reveal Pressure", "Milliseconds at the edge, 0 is instant", 0, 1000, 25,
+                   b.get_reveal_pressure, b.set_reveal_pressure)
+        self._switch(hmore, "Require Dwell", "Pointer must rest on the edge", b.get_pressure_sense, b.set_pressure_sense)
+        self._switch(hmore, "Show Edge Handle", "A faint line where the hidden dock waits",
+                     b.get_autohide_handle, b.set_autohide_handle)
+
+        win = self._group(page, "Windows")
+        self._combo(win, "Minimize Effect", None, [(True, "Genie"), (False, "Scale")],
+                    b.get_enable_genie, b.set_enable_genie)
+        self._spin(win, "Effect Duration", "Milliseconds", 50, 1000, 25, b.get_genie_duration, b.set_genie_duration)
+        self._switch(win, "Click to Minimize", "Clicking the active app minimizes it",
+                     b.get_click_to_minimize, b.set_click_to_minimize)
+        clicks = self._expander(win, "Click Actions")
+        self._combo(clicks, "Click", None,
+                    [("smart", "Activate"), ("minimize", "Minimize"), ("cycle", "Cycle Windows"),
+                     ("preview", "Show Previews"), ("nothing", "Nothing")],
+                    b.get_left_click_action, b.set_left_click_action)
+        self._combo(clicks, "Middle Click", None,
+                    [("new-window", "New Window"), ("smart", "Activate"), ("nothing", "Nothing")],
+                    b.get_middle_click_action, b.set_middle_click_action)
+        self._combo(clicks, "Scroll", None,
+                    [("minimize-restore", "Minimize and Restore"), ("cycle", "Cycle Windows"), ("nothing", "Nothing")],
+                    b.get_scroll_action, b.set_scroll_action)
+        self._switch(clicks, "Drag Out to Open", None, b.get_drag_to_open, b.set_drag_to_open)
+
+        prev = self._expander(win, "Previews and Tooltips")
+        self._switch(prev, "Window Previews", None, b.get_show_previews, b.set_show_previews)
+        self._spin(prev, "Preview Delay", "Milliseconds", 100, 3000, 50, b.get_preview_delay, b.set_preview_delay)
+        self._spin(prev, "Preview Size", "Pixels", 80, 400, 10, b.get_preview_size, b.set_preview_size)
+        self._switch(prev, "Tooltips", None, b.get_show_tooltip, b.set_show_tooltip)
+        self._spin(prev, "Tooltip Delay", "Milliseconds", 0, 2000, 25, b.get_tooltip_delay, b.set_tooltip_delay)
+
+        ind = self._group(page, "Indicators")
+        self._combo(ind, "Open App Indicator", None,
+                    [("glow-dots", "Glowing Dots"), ("glow", "Glowing Bar"), ("dot", "Dot"),
+                     ("dots", "Dots"), ("line", "Line"), ("pill", "Pill")],
+                    b.get_indicator_style, b.set_indicator_style)
+        self._spin(ind, "Indicator Size", None, 3, 14, 1, b.get_indicator_size, b.set_indicator_size)
+        self._switch(ind, "One Dot per Window", None, b.get_show_window_count, b.set_show_window_count)
+        self._switch(ind, "Notification Badges", None, b.get_show_badges, b.set_show_badges)
+
+        items = self._group(page, "Items")
+        self._switch(items, "Applications", "Launchpad button", b.get_show_apps_button, b.set_show_apps_button)
+        self._switch(items, "Trash", None, b.get_show_trash, b.set_show_trash)
+        dl = self._expander(items, "Downloads", None, b.get_show_downloads, b.set_show_downloads)
+        self._combo(dl, "View As", None, [("fan", "Fan"), ("grid", "Grid"), ("list", "List")],
+                    b.get_downloads_view, b.set_downloads_view)
+        self._spin(dl, "Files Shown", None, 3, 20, 1, b.get_downloads_max_files, b.set_downloads_max_files)
+        self._switch(items, "Mounted Drives", None, b.get_show_mounted_devices, b.set_show_mounted_devices)
+        self._switch(items, "Removable Media", None, b.get_show_removable_devices, b.set_show_removable_devices)
+
+        disp = self._group(page, "Displays and Spaces")
+        self._switch(disp, "Dock on Every Display", None, b.get_multi_monitor, b.set_multi_monitor)
+        self._switch(disp, "Only This Display's Windows", None, b.get_isolate_monitors, b.set_isolate_monitors)
+        self._switch(disp, "Only This Workspace's Apps", None, b.get_isolate_workspaces, b.set_isolate_workspaces)
+
+        look = self._group(page, "Appearance")
+        glass = self._expander(look, "Liquid Glass", "Refraction and blur behind the dock",
+                               b.get_dock_liquid_glass, b.set_dock_liquid_glass)
+        self._spin(glass, "Blur Radius", None, 0, 100, 1, b.get_dock_blur_radius, b.set_dock_blur_radius)
+        self._spin(glass, "Glass Depth", None, 0.0, 1.0, 0.02, b.get_dock_glass_level, b.set_dock_glass_level, 2)
+        self._spin(glass, "Edge Bending", None, 0.0, 1.0, 0.02, b.get_dock_edge_bending, b.set_dock_edge_bending, 2)
+        self._color(glass, "Tint Color", None, b.get_dock_tint_color, b.set_dock_tint_color)
+        self._spin(glass, "Tint Strength", None, 0.0, 1.0, 0.02, b.get_dock_tint_strength, b.set_dock_tint_strength, 2)
+        self._spin(glass, "Brightness", None, 0.5, 1.5, 0.05, b.get_dock_brightness, b.set_dock_brightness, 2)
+        self._spin(glass, "Saturation", None, 0.5, 2.5, 0.05, b.get_dock_saturation, b.set_dock_saturation, 2)
+        shape = self._expander(look, "Shape", "Corners, opacity and border")
+        self._spin(shape, "Corner Radius", None, 0, 40, 1, b.get_dock_corner_radius, b.set_dock_corner_radius)
+        self._spin(shape, "Opacity", None, 0.0, 1.0, 0.05, b.get_dock_opacity, b.set_dock_opacity, 2)
+        self._spin(shape, "Border Width", None, 0, 6, 1, b.get_dock_border_width, b.set_dock_border_width)
+        self._color(shape, "Border Color", None, b.get_dock_border_color, b.set_dock_border_color, as_hex=False)
+        self._switch(shape, "Automatic Height", "Follow the icon size", b.get_pill_thickness_auto, b.set_pill_thickness_auto)
+        self._spin(shape, "Height", "Used when automatic height is off", 36, 120, 4,
+                   b.get_pill_thickness, b.set_pill_thickness)
+
+    # Desktop & Windows -------------------------------------------------------
+    def _build_windows_page(self):
+        page = self._page("windows")
+        b = self.bridge
+
+        zen = self._group(page, "Zen Mode", "Full-screen focus with the menu bar and dock hidden.")
+        self._switch(zen, "Zen Mode", None, b.get_zen_mode_enabled, b.set_zen_mode_enabled)
+        sc = Adw.ActionRow(title="Keyboard Shortcut")
+        lbl = Gtk.ShortcutLabel(accelerator="<Control><Shift><Alt>F11", valign=Gtk.Align.CENTER)
+        sc.add_suffix(lbl)
+        self._note("Keyboard Shortcut zen")
+        zen.add(sc)
+
+        gaps = self._group(page, "Window Gaps")
+        self._switch(gaps, "Window Gaps", "Space between windows and the screen edges",
+                     b.get_gaps_enabled, b.set_gaps_enabled)
+        self._switch(gaps, "Keep Gaps When Maximized", None, b.get_gaps_maximized, b.set_gaps_maximized)
+        uni = Adw.SwitchRow(title="Same Gap on Every Edge")
+        uni.set_active(b.get_gap_uniform())
+        self._note("Same Gap on Every Edge")
+        gaps.add(uni)
+        uni_size = self._spin(gaps, "Gap", "Pixels", 0, 200, 2, b.get_gap_size, b.set_gap_size)
+        edges = self._expander(gaps, "Edges", "Set each edge separately")
+
+        def custom(setter):
+            def f(v):
+                if uni.get_active():
+                    uni.set_active(False)
+                setter(v)
+            return f
+        self._spin(edges, "Top", None, 0, 200, 2, b.get_gap_top, custom(b.set_gap_top))
+        self._spin(edges, "Bottom", None, 0, 200, 2, b.get_gap_bottom, custom(b.set_gap_bottom))
+        self._spin(edges, "Left", None, 0, 200, 2, b.get_gap_left, custom(b.set_gap_left))
+        self._spin(edges, "Right", None, 0, 200, 2, b.get_gap_right, custom(b.set_gap_right))
+
+        def sync(on):
+            uni_size.set_sensitive(on)
+            if on:
+                edges.set_expanded(False)
+        sync(uni.get_active())
+        uni.connect("notify::active", lambda s, p: (b.set_gap_uniform(s.get_active()), sync(s.get_active())))
+
+        corn = self._group(page, "Corners")
+        self._switch(corn, "Rounded Corners", "Continuous corners on every window",
+                     b.get_corners_enabled, b.set_corners_enabled)
+        self._spin(corn, "Corner Radius", None, 0, 40, 1, b.get_corner_radius, b.set_corner_radius)
+        self._spin(corn, "Smoothing", "0.8 matches Apple's continuous curve", 0.0, 1.0, 0.05,
+                   b.get_corner_smoothing, b.set_corner_smoothing, 2)
+        self._switch(corn, "Square When Maximized", None, b.get_unround_maximized, b.set_unround_maximized)
+        self._switch(corn, "Skip libadwaita Apps", "They draw their own corners",
+                     b.get_skip_libadwaita, b.set_skip_libadwaita)
+        border = self._expander(corn, "Border")
+        self._spin(border, "Width", None, 0, 10, 1, b.get_corner_border_width, b.set_corner_border_width)
+        self._color(border, "Color", None, b.get_corner_border_color, b.set_corner_border_color, as_hex=False)
+
+        tl = self._group(page, "Window Buttons")
+        self._spin(tl, "Size", "Close, minimize and zoom", 10, 22, 1, b.get_titlebar_button_size, b.set_titlebar_button_size)
+        self._spin(tl, "Spacing", None, 0, 24, 1, b.get_titlebar_button_spacing, b.set_titlebar_button_spacing)
+        self._spin(tl, "Left Inset", None, 0, 40, 1, b.get_titlebar_button_margin_left, b.set_titlebar_button_margin_left)
+
+        sh = self._group(page, "Shadows")
+        self._switch(sh, "Window Shadows", None, b.get_shadow_enabled, b.set_shadow_enabled)
+        act = self._expander(sh, "Active Window")
+        self._spin(act, "Offset", None, 0, 40, 1, b.get_focused_shadow_v_offset, b.set_focused_shadow_v_offset)
+        self._spin(act, "Softness", None, 0, 80, 2, b.get_focused_shadow_blur, b.set_focused_shadow_blur)
+        self._spin(act, "Opacity", "Percent", 0, 100, 5, b.get_focused_shadow_opacity, b.set_focused_shadow_opacity)
+        ina = self._expander(sh, "Inactive Windows")
+        self._spin(ina, "Offset", None, 0, 40, 1, b.get_unfocused_shadow_v_offset, b.set_unfocused_shadow_v_offset)
+        self._spin(ina, "Softness", None, 0, 80, 2, b.get_unfocused_shadow_blur, b.set_unfocused_shadow_blur)
+        self._spin(ina, "Opacity", "Percent", 0, 100, 5, b.get_unfocused_shadow_opacity, b.set_unfocused_shadow_opacity)
+
+    # Spotlight -----------------------------------------------------------------
+    def _build_spotlight_page(self):
+        page = self._page("spotlight")
+        b = self.bridge
+
+        top = self._group(page, None, "Search your Mac-style desktop from anywhere.")
+        self._switch(top, "Spotlight", None, b.get_spotlight_enabled, b.set_spotlight_enabled)
+        key = Adw.ActionRow(title="Keyboard Shortcut")
+        accel = b.get_spotlight_shortcut()
+        parsed = Gtk.accelerator_parse(accel) if accel else (False, 0, 0)
+        if accel and parsed[0]:
+            key.add_suffix(Gtk.ShortcutLabel(accelerator=accel, valign=Gtk.Align.CENTER))
+        else:
+            lbl = Gtk.Label(label=accel or "None", valign=Gtk.Align.CENTER)
+            lbl.add_css_class("dimmed")
+            key.add_suffix(lbl)
+        self._note("Keyboard Shortcut spotlight")
+        top.add(key)
+
+        res = self._group(page, "Search Results", "Only selected categories appear in results.")
+        for title, get, set in [
+            ("Applications", b.get_spotlight_search_apps, b.set_spotlight_search_apps),
+            ("Open Windows", b.get_spotlight_search_windows, b.set_spotlight_search_windows),
+            ("Files and Documents", b.get_spotlight_search_files, b.set_spotlight_search_files),
+            ("Clipboard", b.get_spotlight_search_clipboard, b.set_spotlight_search_clipboard),
+            ("Calculator", b.get_spotlight_search_calc, b.set_spotlight_search_calc),
+            ("Weather", b.get_spotlight_search_weather, b.set_spotlight_search_weather),
+        ]:
+            self._switch(res, title, None, get, set)
+        self._switch(res, "Learn from Usage", "Rank apps you open often higher",
+                     b.get_spotlight_adaptive_ranking, b.set_spotlight_adaptive_ranking)
+
+        win = self._group(page, "Search Window")
+        self._combo(win, "Position", None, [("center", "Center"), ("top", "Top"), ("bottom", "Bottom")],
+                    b.get_spotlight_position, b.set_spotlight_position)
+        self._spin(win, "Width", "Pixels", 400, 1200, 20, b.get_spotlight_width, b.set_spotlight_width)
+        self._spin(win, "Opacity", "Percent", 65, 100, 5, b.get_spotlight_opacity, b.set_spotlight_opacity)
+        self._spin(win, "Results Shown", None, 3, 20, 1, b.get_spotlight_max_results, b.set_spotlight_max_results)
+
+    # ── actions ─────────────────────────────────────────────────────────
+    def _toast(self, text):
+        t = Adw.Toast.new(text)
+        t.set_timeout(3)
+        self.toast_overlay.add_toast(t)
+
+    def _confirm_reset(self):
+        dlg = Adw.AlertDialog(heading="Reset All Settings?",
+                              body="Dock, menu bar, Spotlight, windows, glass and theme settings return to Mak's defaults.")
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("reset", "Reset")
+        dlg.set_response_appearance("reset", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.set_default_response("cancel")
+        dlg.set_close_response("cancel")
+        dlg.connect("response", lambda d, r: self._on_reset_to_defaults() if r == "reset" else None)
+        dlg.present(self)
+
+    def _on_reset_to_defaults(self):
+        self.bridge.reset_to_macos_defaults()
+        self._reload_all_pages()
+        self._toast("Settings reset to defaults")
+
+    def _json_filters(self):
+        f = Gtk.FileFilter()
+        f.set_name("JSON files")
+        f.add_pattern("*.json")
+        store = Gio.ListStore.new(Gtk.FileFilter)
+        store.append(f)
+        return f, store
 
     def _on_export_settings(self):
-        try:
-            filter_json = Gtk.FileFilter()
-            filter_json.set_name("JSON Settings Files (*.json)")
-            filter_json.add_pattern("*.json")
-            filters = Gio.ListStore.new(Gtk.FileFilter)
-            filters.append(filter_json)
+        f, store = self._json_filters()
+        dialog = Gtk.FileDialog(title="Export Mak Settings", filters=store, default_filter=f,
+                                initial_name="mak-settings.json")
 
-            dialog = Gtk.FileDialog()
-            dialog.set_title("Export Mak Configuration")
-            dialog.set_filters(filters)
-            dialog.set_default_filter(filter_json)
-            dialog.set_initial_name("mak_settings.json")
-
-            def _on_save_finish(d, res):
-                try:
-                    file = d.save_finish(res)
-                    if file and file.get_path():
-                        path = file.get_path()
-                        if not path.endswith('.json'):
-                            path += '.json'
-                        _, count = self.bridge.export_settings_json(path)
-                        toast = Adw.Toast.new(f"Exported {count} settings to {os.path.basename(path)}")
-                        self.toast_overlay.add_toast(toast)
-                except Exception:
-                    pass
-
-            dialog.save(self, None, _on_save_finish)
-        except Exception:
-            path, count = self.bridge.export_settings_json()
-            toast = Adw.Toast.new(f"Exported {count} settings to {path}")
-            self.toast_overlay.add_toast(toast)
+        def done(d, res):
+            try:
+                file = d.save_finish(res)
+            except GLib.Error:
+                return
+            path = file.get_path() if file else None
+            if not path:
+                return
+            if not path.endswith(".json"):
+                path += ".json"
+            _, count = self.bridge.export_settings_json(path)
+            self._toast(f"Exported {count} settings to {os.path.basename(path)}")
+        dialog.save(self, None, done)
 
     def _on_import_settings(self):
-        try:
-            filter_json = Gtk.FileFilter()
-            filter_json.set_name("JSON Settings Files (*.json)")
-            filter_json.add_pattern("*.json")
-            filters = Gio.ListStore.new(Gtk.FileFilter)
-            filters.append(filter_json)
+        f, store = self._json_filters()
+        dialog = Gtk.FileDialog(title="Import Mak Settings", filters=store, default_filter=f)
 
-            dialog = Gtk.FileDialog()
-            dialog.set_title("Import Mak Configuration")
-            dialog.set_filters(filters)
-            dialog.set_default_filter(filter_json)
-
-            def _on_open_finish(d, res):
-                try:
-                    file = d.open_finish(res)
-                    if file and file.get_path():
-                        path = file.get_path()
-                        success, count = self.bridge.import_settings_json(path)
-                        if success:
-                            self._reload_all_pages()
-                            toast = Adw.Toast.new(f"Successfully restored {count} settings from {os.path.basename(path)}!")
-                            self.toast_overlay.add_toast(toast)
-                        else:
-                            toast = Adw.Toast.new(f"Failed to import from {os.path.basename(path)}")
-                            self.toast_overlay.add_toast(toast)
-                except Exception:
-                    pass
-
-            dialog.open(self, None, _on_open_finish)
-        except Exception as e:
-            toast = Adw.Toast.new(f"Could not open file chooser: {e}")
-            self.toast_overlay.add_toast(toast)
+        def done(d, res):
+            try:
+                file = d.open_finish(res)
+            except GLib.Error:
+                return
+            path = file.get_path() if file else None
+            if not path:
+                return
+            ok, count = self.bridge.import_settings_json(path)
+            if ok:
+                self._reload_all_pages()
+                self._toast(f"Restored {count} settings from {os.path.basename(path)}")
+            else:
+                self._toast(f"Couldn't import {os.path.basename(path)}")
+        dialog.open(self, None, done)
 
     def _reload_extension(self):
         try:
             subprocess.run(["gnome-extensions", "disable", "mak@local"], check=True)
             subprocess.run(["gnome-extensions", "enable", "mak@local"], check=True)
-            toast = Adw.Toast.new("Mak extension reloaded successfully!")
-            self.toast_overlay.add_toast(toast)
+            self._toast("Mak extension reloaded")
         except Exception as e:
-            toast = Adw.Toast.new(f"Failed to reload extension: {e}")
-            self.toast_overlay.add_toast(toast)
+            self._toast(f"Couldn't reload the extension: {e}")
 
     def _install_rounded_blur(self):
         cmd = "yay -S --noconfirm gnome-rounded-blur || paru -S --noconfirm gnome-rounded-blur"
-        try:
-            subprocess.Popen(["kgx", "-e", f"bash -c '{cmd}; echo Done. Press enter to exit; read'"])
-        except Exception:
+        for argv in (["kitty", "--hold", "bash", "-c", cmd],
+                     ["kgx", "-e", f"bash -c '{cmd}; echo Done. Press Enter to close; read'"],
+                     ["gnome-terminal", "--", "bash", "-c", f"{cmd}; echo Done. Press Enter to close; read"]):
             try:
-                subprocess.Popen(["gnome-terminal", "--", "bash", "-c", f"{cmd}; echo Done. Press enter to exit; read"])
-            except Exception as e:
-                toast = Adw.Toast.new(f"Could not open terminal: {e}")
-                self.toast_overlay.add_toast(toast)
+                subprocess.Popen(argv)
+                return
+            except Exception:
+                continue
+        self._toast("Couldn't open a terminal")
+
 
 class MakApplication(Adw.Application):
     def __init__(self):
         super().__init__(application_id="org.gnome.shell.extensions.mak.controlcenter",
                          flags=Gio.ApplicationFlags.FLAGS_NONE)
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        display = Gdk.Display.get_default()
+        Gtk.IconTheme.get_for_display(display).add_search_path(os.path.join(APP_DIR, "icons"))
+        provider = Gtk.CssProvider()
+        provider.load_from_string(APP_CSS % {"tints": _tint_css(), "accents": _accent_css()})
+        # above the user stylesheet (where mak-design installs itself): app CSS only
+        # targets this app's own classes, so it never fights the theme.
+        Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+        quit_action = Gio.SimpleAction.new("quit", None)
+        quit_action.connect("activate", lambda *a: self.quit())
+        self.add_action(quit_action)
+        self.set_accels_for_action("app.quit", ["<Control>q"])
+        self.set_accels_for_action("window.close", ["<Control>w"])
 
     def do_activate(self):
         win = self.props.active_window
@@ -1754,9 +1739,11 @@ class MakApplication(Adw.Application):
             win = MakAppWindow(application=self)
         win.present()
 
+
 def main():
     app = MakApplication()
     return app.run(sys.argv)
+
 
 if __name__ == "__main__":
     sys.exit(main())

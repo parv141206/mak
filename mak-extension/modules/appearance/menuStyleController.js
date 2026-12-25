@@ -213,7 +213,7 @@ export class MenuStyleController {
         const isLiquidGlass = this._settings.get_boolean('blur-liquid-glass');
         if (isLiquidGlass) {
             menuOpacity = isLight ? 0.30 : (isAmoled ? 0.38 : 0.34);
-            borderStrokeColor = isLight ? 'rgba(0, 0, 0, 0.10)' : 'rgba(255, 255, 255, 0.15)';
+            borderStrokeColor = isLight ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.18)';
             boxShadow = isLight
                 ? '0 10px 28px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.05)'
                 : '0 12px 32px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.15)';
@@ -302,12 +302,39 @@ export class MenuStyleController {
 
 .popup-menu-content,
 .popup-sub-menu,
-.candidate-popup-content {
+.candidate-popup-content,
+.desktop-menu {
     border-radius: ${radius}px !important;
     border: ${borderCss} !important;
     background-color: rgba(${bgR}, ${bgG}, ${bgB}, ${menuOpacity.toFixed(2)}) !important;
     box-shadow: ${boxShadow} !important;
     padding: 6px !important;
+}
+
+/* ── Alt+Tab Switcher Liquid Glass ────────────────────────────────────────── */
+.switcher-list {
+    border-radius: 24px !important;
+    border: ${borderCss} !important;
+    background-color: rgba(${bgR}, ${bgG}, ${bgB}, ${menuOpacity.toFixed(2)}) !important;
+    box-shadow: ${boxShadow} !important;
+    padding: 16px !important;
+}
+
+.switcher-list .item-box {
+    border-radius: 14px !important;
+    padding: 8px !important;
+    transition-duration: 100ms !important;
+}
+
+.switcher-list .item-box:selected,
+.switcher-list .item-box:focus {
+    background-color: ${itemSelectedBg} !important;
+    color: #ffffff !important;
+}
+
+.switcher-list .item-box:hover {
+    background-color: ${itemHoverBg} !important;
+    color: #ffffff !important;
 }
 
 /* ── Menu Items & Hover States ────────────────────────────────────────────── */
@@ -616,22 +643,127 @@ export class MenuStyleController {
     spacing-columns: 8px !important;
 }
 
-/* Other popup menus (Kiwi menu, date/calendar) preserve their frosted glass card */
-.popup-menu:not(.liquid-glass-qs-root) .popup-menu-content,
-.popup-menu.liquid-glass-transparent:not(.liquid-glass-qs-root) .popup-menu-content {
+/* Other popup menus (Kiwi menu, date/calendar, desktop background menu) preserve their frosted glass card when not liquid glass */
+.popup-menu:not(.liquid-glass-qs-root):not(.liquid-glass-transparent) .popup-menu-content,
+.background-menu:not(.liquid-glass-transparent) .popup-menu-content,
+.background-menu:not(.liquid-glass-transparent) {
     border: ${borderCss} !important;
     background-color: ${frostedGlassBg} !important;
     box-shadow: ${boxShadow} !important;
+}
+
+.switcher-list:not(.liquid-glass-transparent) {
+    border: ${borderCss} !important;
+    background-color: ${frostedGlassBg} !important;
+    box-shadow: ${boxShadow} !important;
+    border-radius: 24px !important;
+}
+
+.spotlight-material:not(.liquid-glass-transparent) {
+    border: ${borderCss} !important;
+    background-color: ${frostedGlassBg} !important;
+    box-shadow: ${boxShadow} !important;
+    border-radius: 28px !important;
+}
+
+/* Surfaces with BackdropGlass: authentic liquid glass refraction underneath without redundant extra border */
+.liquid-glass-transparent .popup-menu-content,
+.liquid-glass-transparent.popup-menu-content,
+.popup-menu.liquid-glass-transparent .popup-menu-content,
+.popup-menu-content.liquid-glass-transparent,
+.background-menu.liquid-glass-transparent .popup-menu-content,
+.background-menu.liquid-glass-transparent,
+.desktop-menu.liquid-glass-transparent .popup-menu-content,
+.desktop-menu.liquid-glass-transparent {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: ${boxShadow} !important;
+}
+
+.switcher-popup.liquid-glass-transparent {
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.liquid-glass-transparent .switcher-list,
+.liquid-glass-transparent.switcher-list,
+.switcher-popup.liquid-glass-transparent .switcher-list,
+.switcher-list.liquid-glass-transparent {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: ${boxShadow} !important;
+    border-radius: 24px !important;
+}
+
+.liquid-glass-transparent.switcher-list .item-box:selected,
+.liquid-glass-transparent .switcher-list .item-box:selected,
+.switcher-popup.liquid-glass-transparent .switcher-list .item-box:selected {
+    background-color: rgba(255, 255, 255, 0.16) !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35) !important;
+    border-radius: 16px !important;
+    color: #ffffff !important;
+}
+
+.liquid-glass-transparent .spotlight-material,
+.liquid-glass-transparent.spotlight-material,
+.spotlight-material.liquid-glass-transparent,
+.spotlight-container.liquid-glass-transparent .spotlight-material {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: ${boxShadow} !important;
+    border-radius: 28px !important;
 }
 
 .liquid-glass-transparent.notification-banner,
 .liquid-glass-transparent .notification-banner,
 .notification-banner.liquid-glass-transparent,
 .notification-banner.liquid-glass-transparent-keep-border {
-    border: ${borderCss} !important;
-    background-color: ${frostedGlassBg} !important;
+    border: none !important;
+    background-color: transparent !important;
     box-shadow: ${qsBoxShadow} !important;
     border-radius: ${notifRadius}px !important;
+}
+
+/* ── Volume & Brightness OSD HUD Liquid Glass (Matches Command Panel) ─────── */
+.osd-window,
+.osd-window.liquid-glass-transparent {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: ${qsBoxShadow} !important;
+    border-radius: 24px !important;
+    padding: 12px 20px !important;
+}
+
+.osd-window .level {
+    height: 6px !important;
+    border-radius: 9999px !important;
+    background-color: ${isLight ? 'rgba(0, 0, 0, 0.15)' : 'rgba(255, 255, 255, 0.22)'} !important;
+    color: ${finalCCText} !important;
+}
+
+.osd-window .level-bar {
+    border-radius: 9999px !important;
+    background-color: -st-accent-color !important;
+}
+
+.osd-window StIcon {
+    color: ${finalCCIcon} !important;
+    icon-size: 32px !important;
+    margin-right: 12px !important;
+}
+
+.osd-window StLabel {
+    color: ${finalCCText} !important;
+    font-weight: 600 !important;
+    margin-bottom: 6px !important;
+    text-align: center !important;
 }
 
 /* ── Top System Row: Battery pill + circular action icons ──────────────────── */
@@ -812,8 +944,8 @@ export class MenuStyleController {
 .quick-settings .popup-sub-menu {
     border-radius: 18px !important;
     border: 1px solid ${borderStrokeColor} !important;
-    background-color: rgba(${qsSubmenuBgR}, ${qsSubmenuBgG}, ${qsSubmenuBgB}, ${isLight ? '0.92' : '0.88'}) !important;
-    box-shadow: ${qsBoxShadow} !important;
+    background-color: ${qsPillBg} !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.40) !important;
     padding: 10px 14px !important;
     margin: 8px 0 !important;
 }
@@ -841,6 +973,19 @@ export class MenuStyleController {
 .quick-toggle-menu .header .icon,
 .quick-settings .quick-toggle-menu .header .icon {
     color: ${textColor} !important;
+}
+
+.quick-toggle-menu .header .icon-button,
+.quick-settings .quick-toggle-menu .header .icon-button {
+    border-radius: 9999px !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 6px !important;
+}
+
+.quick-toggle-menu .header .icon-button:hover,
+.quick-settings .quick-toggle-menu .header .icon-button:hover {
+    background-color: rgba(255, 255, 255, 0.15) !important;
 }
 
 .quick-toggle-menu .popup-menu-item,
@@ -1033,17 +1178,173 @@ export class MenuStyleController {
     opacity: 1.0 !important;
 }
 
-/* ── Modal Dialogs ────────────────────────────────────────────────────────── */
+/* ── Modal Dialogs & System Popups Liquid Glass & macOS Styling ───────────── */
 .modal-dialog {
-    border-radius: ${Math.max(16, radius + 4)}px !important;
+    border-radius: ${Math.max(20, radius + 8)}px !important;
     border: ${borderCss} !important;
     background-color: rgba(${bgR}, ${bgG}, ${bgB}, ${menuOpacity.toFixed(2)}) !important;
     box-shadow: ${qsBoxShadow} !important;
     color: ${textColor} !important;
+    padding: 24px !important;
+}
+
+.modal-dialog.liquid-glass-transparent,
+.liquid-glass-transparent.modal-dialog,
+.liquid-glass-transparent .modal-dialog {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: ${qsBoxShadow} !important;
 }
 
 .modal-dialog StLabel {
     color: ${textColor} !important;
+}
+
+.modal-dialog .modal-dialog-content-box {
+    spacing: 16px !important;
+    padding-top: 4px !important;
+}
+
+.modal-dialog .modal-dialog-title {
+    font-size: 1.25em !important;
+    font-weight: 700 !important;
+    color: ${textColor} !important;
+    text-align: center !important;
+}
+
+.modal-dialog .modal-dialog-description {
+    font-size: 0.95em !important;
+    color: ${secondaryTextColor} !important;
+    text-align: center !important;
+    line-height: 1.4 !important;
+}
+
+/* Modal Dialog Buttons: macOS Pill Style */
+.modal-dialog .modal-dialog-button-box {
+    spacing: 12px !important;
+    padding-top: 14px !important;
+}
+
+.modal-dialog .modal-dialog-button-box .modal-dialog-button {
+    border-radius: 9999px !important;
+    min-height: 32px !important;
+    padding: 6px 20px !important;
+    font-size: 0.95em !important;
+    font-weight: 600 !important;
+    border: 1px solid ${borderStrokeColor} !important;
+    background-color: ${qsTileBg} !important;
+    color: ${textColor} !important;
+    transition-duration: 120ms !important;
+}
+
+.modal-dialog .modal-dialog-button-box .modal-dialog-button:hover,
+.modal-dialog .modal-dialog-button-box .modal-dialog-button:focus {
+    background-color: ${qsTileHoverBg} !important;
+    color: ${textColor} !important;
+}
+
+.modal-dialog .modal-dialog-button-box .modal-dialog-button.default,
+.modal-dialog .modal-dialog-button-box .modal-dialog-button:default {
+    background-color: -st-accent-color !important;
+    border-color: -st-accent-color !important;
+    color: #ffffff !important;
+}
+
+.modal-dialog .modal-dialog-button-box .modal-dialog-button.destructive,
+.modal-dialog .modal-dialog-button-box .modal-dialog-button.destructive-action {
+    background-color: #ff3b30 !important;
+    border-color: #ff3b30 !important;
+    color: #ffffff !important;
+}
+
+/* End Session Dialog (Power Off / Restart / Logout) */
+.end-session-dialog {
+    border-radius: 22px !important;
+}
+
+.end-session-dialog .end-session-dialog-list,
+.dialog-list .dialog-list-box {
+    background-color: ${qsTileBg} !important;
+    border-radius: 14px !important;
+    padding: 10px 14px !important;
+}
+
+/* Run Dialog (Alt+F2) */
+.run-dialog {
+    border-radius: 22px !important;
+    padding: 18px 24px !important;
+}
+
+.run-dialog .run-dialog-entry {
+    border-radius: 12px !important;
+    background-color: ${qsTileBg} !important;
+    border: 1px solid ${borderStrokeColor} !important;
+    padding: 8px 14px !important;
+    color: ${textColor} !important;
+    font-size: 1.05em !important;
+}
+
+.run-dialog .run-dialog-entry:focus {
+    border-color: -st-accent-color !important;
+}
+
+/* Authentication Prompt (Polkit sudo / admin password) */
+.prompt-dialog {
+    border-radius: 24px !important;
+}
+
+.prompt-dialog .prompt-dialog-password-entry {
+    border-radius: 12px !important;
+    background-color: ${qsTileBg} !important;
+    border: 1px solid ${borderStrokeColor} !important;
+    padding: 8px 14px !important;
+    color: ${textColor} !important;
+}
+
+.prompt-dialog .prompt-dialog-password-entry:focus {
+    border-color: -st-accent-color !important;
+}
+
+/* App Folder Dialog in App Grid */
+.app-folder-dialog {
+    border-radius: 26px !important;
+    border: ${borderCss} !important;
+    background-color: rgba(${bgR}, ${bgG}, ${bgB}, ${menuOpacity.toFixed(2)}) !important;
+    box-shadow: ${qsBoxShadow} !important;
+    padding: 18px 24px !important;
+}
+
+.app-folder-dialog.liquid-glass-transparent,
+.liquid-glass-transparent.app-folder-dialog,
+.liquid-glass-transparent .app-folder-dialog {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: ${qsBoxShadow} !important;
+}
+
+.app-folder-dialog-container {
+    background-color: transparent !important;
+    background: transparent !important;
+}
+
+/* Screenshot UI Panel */
+.screenshot-ui-panel {
+    border-radius: 24px !important;
+    border: ${borderCss} !important;
+    background-color: rgba(${bgR}, ${bgG}, ${bgB}, ${menuOpacity.toFixed(2)}) !important;
+    box-shadow: ${qsBoxShadow} !important;
+    padding: 8px 14px !important;
+}
+
+.screenshot-ui-panel.liquid-glass-transparent,
+.liquid-glass-transparent.screenshot-ui-panel,
+.liquid-glass-transparent .screenshot-ui-panel {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: ${qsBoxShadow} !important;
 }
 
 /* ── Bluetooth Battery Indicator ─────────────────────────────────────────── */

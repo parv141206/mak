@@ -1,5 +1,9 @@
+import { GLSLEffect } from '../../../compat/glslEffect.js';
 import Meta from 'gi://Meta';
 import Gio from 'gi://Gio';
+import GObject from 'gi://GObject';
+import Shell from 'gi://Shell';
+import Cogl from 'gi://Cogl';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 
@@ -7,6 +11,42 @@ import { ApplicationsService } from '../dbus/services.js';
 import { PaintSignals } from '../conveniences/paint_signals.js';
 import { DummyPipeline } from '../conveniences/dummy_pipeline.js';
 import { Pipeline } from '../conveniences/pipeline.js';
+
+export const ChromeTopbarEffect = GObject.registerClass({
+    GTypeName: 'MakChromeTopbarEffect',
+}, class ChromeTopbarEffect extends GLSLEffect {
+    constructor() {
+        super();
+        this._locTopbarRatio = this.get_uniform_location('topbarRatio');
+        this._locOpacity = this.get_uniform_location('opacity');
+    }
+
+    _buildPipeline() {
+        this.add_glsl_snippet(
+            Cogl.SnippetHook.FRAGMENT,
+            `uniform float topbarRatio;
+             uniform float opacity;`,
+            `if (cogl_tex_coord0_in.y < topbarRatio) {
+                 float t = smoothstep(topbarRatio, topbarRatio - 0.005, cogl_tex_coord0_in.y);
+                 float factor = mix(1.0, opacity, t);
+                 cogl_color_out.rgb *= factor;
+                 cogl_color_out.a *= factor;
+             }`,
+            false
+        );
+    }
+
+    update(topbarRatio, opacity = 0.65) {
+        if (this._locTopbarRatio === -1 || this._locTopbarRatio === undefined)
+            this._locTopbarRatio = this.get_uniform_location('topbarRatio');
+        if (this._locOpacity === -1 || this._locOpacity === undefined)
+            this._locOpacity = this.get_uniform_location('opacity');
+
+        this.set_uniform_float(this._locTopbarRatio, 1, [topbarRatio]);
+        this.set_uniform_float(this._locOpacity, 1, [opacity]);
+        this.queue_repaint();
+    }
+});
 
 
 /// Converts a wildcard pattern to a RegExp object.
@@ -298,6 +338,7 @@ export const ApplicationsBlur = class ApplicationsBlur {
                     let clip_h = frame.height;
                     if (this.is_chrome_window(meta_window)) {
                         clip_h = Math.min(frame.height, this.get_chrome_topbar_height(meta_window));
+                        this.attach_chrome_topbar_effect(meta_window);
                     }
 
                     // set_clip(x-offset, y-offset, width, height)
@@ -309,6 +350,7 @@ export const ApplicationsBlur = class ApplicationsBlur {
                     blur_actor.width = allocation.width;
                     if (this.is_chrome_window(meta_window)) {
                         blur_actor.height = Math.min(allocation.height, this.get_chrome_topbar_height(meta_window));
+                        this.attach_chrome_topbar_effect(meta_window);
                     } else {
                         blur_actor.height = allocation.height;
                     }
@@ -339,10 +381,12 @@ export const ApplicationsBlur = class ApplicationsBlur {
 
         // if we are in blacklist mode and the window is not blacklisted
         // or if we are in whitelist mode and the window is whitelisted
+        // or if it is a Chrome/Chromium window (topbar blur handled specially)
         if (
             window_wm_class !== ""
             && ((enable_all && !matchesAnyPattern(window_wm_class, this._compiled_blacklist))
                 || (!enable_all && matchesAnyPattern(window_wm_class, this._compiled_whitelist))
+                || this.is_chrome_window(meta_window)
             )
             && (
                 [
@@ -407,7 +451,8 @@ export const ApplicationsBlur = class ApplicationsBlur {
 
         meta_window.blur_actor = blur_actor;
 
-        if (!this.settings.applications.BLUR_ON_OVERVIEW && Main.overview.visible)
+        const blur_on_overview = this.settings.applications.BLUR_ON_OVERVIEW ?? true;
+        if (!blur_on_overview && Main.overview.visible)
             blur_actor.hide();
 
         // update the size
@@ -507,12 +552,13 @@ export const ApplicationsBlur = class ApplicationsBlur {
             && meta_window.bms_pid === this.focused_window_pid;
         const is_fullscreen = this.settings.applications.UNBLUR_WHEN_FULLSCREEN
             && meta_window.fullscreen;
+        const blur_on_overview = this.settings.applications.BLUR_ON_OVERVIEW ?? true;
         const visible_for_blur = window_actor.visible
-            || (this.settings.applications.BLUR_ON_OVERVIEW && overview_visible);
+            || (blur_on_overview && overview_visible);
         const show_blur = visible_for_blur
             && !is_focused
             && !is_fullscreen
-            && (this.settings.applications.BLUR_ON_OVERVIEW || !overview_visible);
+            && (blur_on_overview || !overview_visible);
 
         if (show_blur)
             blur_actor.show();
@@ -572,8 +618,26 @@ export const ApplicationsBlur = class ApplicationsBlur {
 
     get_chrome_topbar_height(meta_window) {
         const scale = this.compute_scale(meta_window) || 1;
-        // Chrome tabstrip (~40px) + Omnibox bar (~46px) = ~86px
-        return Math.round(86 * scale);
+        // Chrome tabstrip (~42px) + Omnibox bar (~44px) + Bookmarks bar (~36px) = ~122px
+        return Math.round(122 * scale);
+    }
+
+    attach_chrome_topbar_effect(meta_window) {
+        const window_actor = meta_window.get_compositor_private();
+        if (!window_actor) return;
+        const surface_actor = window_actor.get_first_child();
+        if (!surface_actor) return;
+
+        let effect = surface_actor.get_effect?.('mak-chrome-topbar-effect');
+        if (!effect) {
+            effect = new ChromeTopbarEffect();
+            surface_actor.add_effect_with_name('mak-chrome-topbar-effect', effect);
+        }
+
+        const topbar_h = this.get_chrome_topbar_height(meta_window);
+        const win_h = surface_actor.get_height ? surface_actor.get_height() : (surface_actor.height || window_actor.get_height?.() || window_actor.height || 1);
+        const ratio = win_h > 0 ? Math.min(1.0, topbar_h / win_h) : 0.15;
+        effect.update(ratio, 0.65);
     }
 
     /// Update the opacity of all window actors.
@@ -645,6 +709,13 @@ export const ApplicationsBlur = class ApplicationsBlur {
             let window_actor = meta_window.get_compositor_private();
             let blur_actor = meta_window.blur_actor;
             let bg_manager = meta_window.bg_manager;
+
+            if (window_actor) {
+                let surface_actor = window_actor.get_first_child?.();
+                if (surface_actor?.get_effect?.('mak-chrome-topbar-effect')) {
+                    surface_actor.remove_effect_by_name('mak-chrome-topbar-effect');
+                }
+            }
 
             if (blur_actor && window_actor) {
                 // reset the opacity

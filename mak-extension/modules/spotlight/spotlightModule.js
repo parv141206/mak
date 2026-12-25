@@ -3,6 +3,7 @@
 
 import Gio from 'gi://Gio';
 import SearchBar from './extension.js';
+import { ClipboardPanel } from './clipboardPanel.js';
 
 export class SpotlightModule {
     constructor(extension) {
@@ -28,6 +29,13 @@ export class SpotlightModule {
                 }
             } catch (e) {}
             this._searchBar.enable();
+            try {
+                this._clipboard = new ClipboardPanel(this._searchBar.getSettings(), this._extension.getSettings('org.gnome.shell.extensions.mak'));
+                this._clipboard.enable();
+            } catch (e) {
+                console.warn('[Mak Clipboard] enable failed:', e);
+                this._clipboard = null;
+            }
         } catch (err) {
             console.warn('[Mak Spotlight] Failed to enable Spotlight:', err);
         }
@@ -40,6 +48,8 @@ export class SpotlightModule {
     }
 
     disable() {
+        try { this._clipboard?.disable(); } catch (e) {}
+        this._clipboard = null;
         if (!this._searchBar) return;
         try {
             this._searchBar.disable();
