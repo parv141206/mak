@@ -110,7 +110,12 @@ def emit(version, prefs=None):
     tbh = m.tb_btn_h
     sk = (m.slider_knob_h - m.slider_track) / 2
     # headerbar left padding puts the first traffic light tl_left from the window (or sidebar) edge
-    hb_left = max(m.tl_left - m.sidebar_inset - 1, 4) if m.sidebar_floating else max(m.tl_left - 1, 4)
+    # (the floating-sidebar value applies only to header bars inside the sidebar; a header
+    # bar at the window edge — no sidebar, e.g. Showtime/Loupe — keeps the full inset)
+    hb_left_plain = max(m.tl_left - 1, 4)
+    hb_left = max(m.tl_left - m.sidebar_inset - 1, 4) if m.sidebar_floating else hb_left_plain
+    sidebar_hb = (f".sidebar-pane headerbar, .sidebar-pane toolbarview > .top-bar headerbar "
+                  f"{{ padding-left: {px(hb_left)}; }}" if hb_left != hb_left_plain else "")
     sep_v = (m.menu_sep_h - 1) / 2
     row_pad = m.menu_text_x - m.menu_row_inset
     fw, cw, mw = _w(m.title_weight_bar), _w(m.control_weight), _w(m.menu_weight)
@@ -138,8 +143,9 @@ window.dialog-window, window.messagedialog {{ --window-radius: {"0px" if (prefs 
 /* ── titlebar / toolbar: no strip, items float as glass capsules ─────── */
 headerbar, toolbarview > .top-bar headerbar, headerbar.flat {{
   min-height: {px(m.titlebar_h)}; background: transparent; box-shadow: none;
-  padding: 0 {px(max(m.tl_left - 1, 6))} 0 {px(hb_left)};
+  padding: 0 {px(max(m.tl_left - 1, 6))} 0 {px(hb_left_plain)};
 }}
+{sidebar_hb}
 /* X11 windows (kitty, xterm…) get their frame from mutter-x11-frames: a plain, compact
    titlebar like a macOS window without a toolbar. */
 /* The client covers the frame below the titlebar, so the frame's own outline would only
