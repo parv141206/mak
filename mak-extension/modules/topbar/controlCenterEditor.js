@@ -116,11 +116,14 @@ function layoutClassFor(Base) {
                 for (const child of container) {
                     if (!this._isItem(child))
                         continue;
-                    let [w, h] = this._span(container, child);
-                    w = Math.clamp(w, 1, N);
-                    h = Math.clamp(h, 1, 2);
+                    let [w, h] = this._span(container, child) ?? [];
+                    w = Number.isFinite(w) ? Math.clamp(Math.round(w), 1, N) : N;
+                    h = Number.isFinite(h) ? Math.clamp(Math.round(h), 1, 2) : 1;
                     let r = cr, c = cc;
-                    while (!(c + w <= N && free(r, c, w, h))) {
+                    // Always ends within a few rows; the cap only guards against a bad span.
+                    for (let guard = 0; !(c + w <= N && free(r, c, w, h)); guard++) {
+                        if (guard > 4096)
+                            throw new Error('Control Center layout did not converge');
                         c++;
                         if (c + w > N) {
                             r++;
@@ -171,12 +174,55 @@ function layoutClassFor(Base) {
                 return { placed, nat, min };
             }
 
-            vfunc_get_preferred_width(container, _forHeight) {
+            _fail(e) {
+                if (!this._failed)
+                    console.error('[Mak CC] layout failed, using GNOME\'s layout:', e);
+                this._failed = true;
+                this.mak?.layoutFailed();
+            }
+
+            vfunc_get_preferred_width(container, forHeight) {
+                if (!this.mak || this._failed)
+                    return super.vfunc_get_preferred_width(container, forHeight);
+                try {
+                    return this._preferredWidth(container);
+                } catch (e) {
+                    this._fail(e);
+                    return super.vfunc_get_preferred_width(container, forHeight);
+                }
+            }
+
+            vfunc_get_preferred_height(container, forWidth) {
+                if (!this.mak || this._failed)
+                    return super.vfunc_get_preferred_height(container, forWidth);
+                try {
+                    return this._preferredHeight(container, forWidth);
+                } catch (e) {
+                    this._fail(e);
+                    return super.vfunc_get_preferred_height(container, forWidth);
+                }
+            }
+
+            vfunc_allocate(container, box) {
+                if (!this.mak || this._failed) {
+                    super.vfunc_allocate(container, box);
+                    return;
+                }
+                try {
+                    this._allocate(container, box);
+                } catch (e) {
+                    this._fail(e);
+                    super.vfunc_allocate(container, box);
+                }
+            }
+
+            _preferredWidth(container) {
                 let minW = 0, natW = 0;
                 for (const child of container) {
                     if (!this._isItem(child))
                         continue;
-                    const [w] = this._span(container, child);
+                    let [w] = this._span(container, child) ?? [];
+                    w = Number.isFinite(w) ? Math.clamp(Math.round(w), 1, N) : N;
                     const [cm, cn] = child.get_preferred_width(-1);
                     const gaps = (Math.min(w, N) - 1) * this.column_spacing;
                     minW = Math.max(minW, (cm - gaps) / w);
@@ -186,7 +232,7 @@ function layoutClassFor(Base) {
                 return [N * minW + spacing, N * natW + spacing];
             }
 
-            vfunc_get_preferred_height(container, forWidth) {
+            _preferredHeight(container, forWidth) {
                 const { nat, min } = this._compute(container);
                 let [minH, natH] = this._overlay.get_preferred_height(forWidth);
                 const spacing = Math.max(0, nat.length - 1) * this.row_spacing;
@@ -195,7 +241,7 @@ function layoutClassFor(Base) {
                 return [minH, natH];
             }
 
-            vfunc_allocate(container, box) {
+            _allocate(container, box) {
                 const { placed, nat } = this._compute(container);
                 const width = box.get_width();
                 const [, overlayHeight] = this._overlay.get_preferred_height(width);
@@ -427,6 +473,8 @@ export class ControlCenterEditor {
         if (!qs?.menu?._grid)
             return;
         this._enabled = true;
+        this._failing = false;
+        this._runs = {};
         this._qs = qs;
         this._menu = qs.menu;
         this._grid = qs.menu._grid;
@@ -630,14 +678,16 @@ export class ControlCenterEditor {
     }
 
     _onChildRemoved(child) {
-        if (this._decos.has(child))
+        if (this._decos.has(child)) {
+            this._decos.delete(child);
             return;
+        }
         this._natural = this._natural.filter(a => a !== child);
         const rec = this._items.get(child);
-        if (rec) {
-            this._release(rec);
-            this._items.delete(child);
-        }
+        if (!rec)
+            return;
+        this._release(rec);
+        this._items.delete(child);
         this._queueApply();
     }
 
@@ -721,7 +771,10 @@ export class ControlCenterEditor {
     _queueApply() {
         if (this._applyId || !this._enabled)
             return;
-        this._applyId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        // DEFAULT_IDLE runs below Clutter's redraw priority: whatever happens here, frames
+        // still get painted (a PRIORITY_DEFAULT idle that kept re-queuing itself froze the
+        // screen once).
+        this._applyId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._applyId = 0;
             this._apply();
             return GLib.SOURCE_REMOVE;
@@ -729,8 +782,54 @@ export class ControlCenterEditor {
     }
 
     _apply() {
-        if (!this._enabled)
+        if (!this._enabled || this._applying || !this._breaker('apply'))
             return;
+        this._applying = true;
+        try {
+            this._applyLayout();
+        } catch (e) {
+            console.error('[Mak CC] could not apply the layout:', e);
+            this.layoutFailed();
+        } finally {
+            this._applying = false;
+        }
+    }
+
+    // Allows `max` runs of `what` per second; past that something is feeding back into
+    // itself, and the editor turns itself off (GNOME's layout comes back) instead of
+    // spinning.
+    _breaker(what, max = 40) {
+        const now = GLib.get_monotonic_time();
+        this._runs ??= {};
+        const r = this._runs[what] ??= { since: now, n: 0 };
+        if (now - r.since > 1000000) {
+            r.since = now;
+            r.n = 0;
+        }
+        if (++r.n <= max)
+            return true;
+        if (!this._failing)
+            console.error(`[Mak CC] ${what} is looping, turning Control Center editing off`);
+        this.layoutFailed();
+        return false;
+    }
+
+    // Any failure: back to GNOME's own Control Center, never a hang.
+    layoutFailed() {
+        if (this._failing || !this._enabled)
+            return;
+        this._failing = true;
+        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            try {
+                this.disable();
+            } catch (e) {
+                console.error('[Mak CC] disable after failure:', e);
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _applyLayout() {
         const L = this._layout;
         const natural = this._natural.map(a => this._items.get(a)).filter(Boolean);
 
@@ -792,9 +891,9 @@ export class ControlCenterEditor {
     _queueDecorations() {
         if (this._decoId)
             return;
-        this._decoId = GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+        this._decoId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._decoId = 0;
-            if (this._enabled && this._editing && !this._drag)
+            if (this._enabled && this._editing && !this._drag && this._breaker('decorations'))
                 this._syncDecorations();
             return GLib.SOURCE_REMOVE;
         });
@@ -1028,10 +1127,11 @@ export class ControlCenterEditor {
     }
 
     _clearDecorations() {
-        const decos = [...this._decos.keys()];
-        this._decos.clear();
-        for (const d of decos)
+        // Destroyed while still in _decos: their child-removed must not count as a layout
+        // change (that used to re-queue apply → decorations → apply … forever).
+        for (const d of [...this._decos.keys()])
             d.destroy();
+        this._decos.clear();
         this._decoFor = null;
     }
 
@@ -1216,7 +1316,10 @@ export class ControlCenterEditor {
         const [px, py] = global.get_pointer();
         this._drag = {
             rec, clone, fromGallery, grab: global.stage.grab(grabActor),
-            dx: px - sx, dy: py - sy, target: null, overGrid: false,
+            // An actor that is not allocated yet reports NaN: grab it by its middle then.
+            dx: Number.isFinite(sx) ? px - sx : source.width / 2,
+            dy: Number.isFinite(sy) ? py - sy : source.height / 2,
+            target: null, overGrid: false,
         };
         if (!fromGallery)
             rec.actor.opacity = 70;
@@ -1361,7 +1464,7 @@ export class ControlCenterEditor {
 
         this._gallery = g;
         this._menu.actor.add_child(g);
-        this._menu.box.connectObject('notify::allocation', () => this._placeGallery(), this);
+        this._menu.box.connectObject('notify::allocation', () => this._queuePlaceGallery(), this);
         this._syncCategories();
         this._fillGallery();
         this._placeGallery();
@@ -1370,6 +1473,10 @@ export class ControlCenterEditor {
     }
 
     _destroyGallery() {
+        if (this._placeId) {
+            GLib.source_remove(this._placeId);
+            this._placeId = 0;
+        }
         this._menu?.box.disconnectObject(this);
         this._gallery?.destroy();
         this._gallery = null;
@@ -1380,18 +1487,34 @@ export class ControlCenterEditor {
         this._galleryTiles = null;
     }
 
+    // notify::allocation fires in the middle of a layout pass: move the gallery afterwards.
+    _queuePlaceGallery() {
+        if (this._placeId)
+            return;
+        this._placeId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._placeId = 0;
+            this._placeGallery();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _placeGallery() {
         const g = this._gallery;
         if (!g)
             return;
         const [bx, by] = this._menu.box.get_transformed_position();
+        if (!Number.isFinite(bx) || !Number.isFinite(by))
+            return;     // the box is not allocated yet; notify::allocation brings us back
         const mon = Main.layoutManager.primaryMonitor;
         let x = bx - GALLERY_W - 14;
         if (mon)
             x = Math.max(mon.x + 8, x);
         const h = mon ? Math.min(GALLERY_H, mon.y + mon.height - by - 16) : GALLERY_H;
-        g.set_position(Math.round(x), Math.round(by));
-        g.height = Math.max(320, h);
+        const nx = Math.round(x), ny = Math.round(by), nh = Math.max(320, Math.round(h));
+        if (g.x !== nx || g.y !== ny)
+            g.set_position(nx, ny);
+        if (g.height !== nh)
+            g.height = nh;
     }
 
     _syncCategories() {
