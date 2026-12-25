@@ -29,6 +29,8 @@ pcall(function()
         DARK = not v:find("prefer%-light")
     end
 end)
+-- test override (the nested sandbox): MAK_THEME_DARK=1|0
+if os.getenv("MAK_THEME_DARK") == "1" then DARK = true elseif os.getenv("MAK_THEME_DARK") == "0" then DARK = false end
 
 -- shell IPC (falls back quietly when the shell or the target is not there)
 local function ipc(target, fn)
@@ -257,16 +259,53 @@ pcall(function()
         dark  = { brightness = 0.92, contrast = 1.0, tint_color = 0x00000000 },
         light = { brightness = 1.04, contrast = 1.0, tint_color = 0x00000000 },
     })
-    -- Shell chrome (bar, dock, control center, spotlight...): more liquid, thinner bevel.
+    -- Control Center modules and the OSD: clear glass like the Dock, a little more frost.
     hg.preset("mak-ui", {
-        inherits          = "pomme",
-        blur_strength     = 1.0,
-        refraction_strength = 1.4,
-        bevel_strength    = 0.2,
-        specular_strength = 0.26,
-        edge_thickness_px = 10,
-        dark  = { brightness = 1.0, contrast = 1.0, tint_color = 0x00000000 },
-        light = { brightness = 1.0, contrast = 1.0, tint_color = 0x00000000 },
+        inherits            = "pomme",
+        blur_strength       = 1.2,
+        refraction_strength = 0.9,
+        edge_thickness_px   = 14,
+        edge_height         = 18,
+        fresnel_reflection  = 0.2,
+        chromatic_aberration = 0.2,
+        specular_strength   = 1.0,
+        bevel_strength      = 0.0,
+        fresnel_strength    = 0.5,
+        dark  = { brightness = 1.0, contrast = 0.9, saturation = 1.25, vibrancy = 0.15, tint_color = 0xffffff10 },
+        light = { brightness = 1.06, contrast = 0.9, saturation = 1.2, vibrancy = 0.1, tint_color = 0xffffff30 },
+    })
+    -- The Dock: Tahoe's clear liquid glass. A faint white lift (no grey paint), a light
+    -- frost, a 16 px lens rim (edge_height) that bends what is behind it, specular light
+    -- and a saturation lift. Measured against Apple's Tahoe press images.
+    hg.preset("mak-dock", {
+        inherits            = "pomme",
+        blur_strength       = 0.9,
+        refraction_strength = 1.5,
+        edge_thickness_px   = 16,
+        edge_height         = 26,
+        fresnel_reflection  = 0.2,
+        chromatic_aberration = 0.2,
+        specular_strength   = 1.0,
+        bevel_strength      = 0.0,   -- the shell draws an all-round light edge instead
+        fresnel_strength    = 0.5,
+        dark  = { brightness = 1.05, contrast = 0.9, saturation = 1.25, vibrancy = 0.15, tint_color = 0xffffff1a },
+        light = { brightness = 1.06, contrast = 0.9, saturation = 1.2, vibrancy = 0.1, tint_color = 0xffffff30 },
+    })
+    -- Menus, Spotlight, notifications, the switcher: the same glass, frosted more so text
+    -- on it stays legible over any wallpaper (macOS' "regular" glass).
+    hg.preset("mak-menu", {
+        inherits            = "pomme",
+        blur_strength       = 2.2,
+        refraction_strength = 0.8,
+        edge_thickness_px   = 12,
+        edge_height         = 14,
+        fresnel_reflection  = 0.15,
+        chromatic_aberration = 0.15,
+        specular_strength   = 1.0,
+        bevel_strength      = 0.0,
+        fresnel_strength    = 0.4,
+        dark  = { brightness = 0.82, contrast = 0.9, saturation = 1.3, vibrancy = 0.15, tint_color = 0x1c1c1e5c },
+        light = { brightness = 1.08, contrast = 0.9, saturation = 1.25, vibrancy = 0.1, tint_color = 0xf6f6f866 },
     })
     -- The menu bar is see-through on macOS 26: barely any glass.
     hg.preset("mak-bar", {
@@ -281,13 +320,17 @@ pcall(function()
 
     -- Shell layers (namespaces owned by hypr/shell). Listing them whitelists them.
     hg.layer("mak-bar",           { preset = "mak-bar", mask_mode = "alpha",   mask_threshold = 0.05 })
-    hg.layer("mak-dock",          { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
-    hg.layer("mak-cc",            { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
-    hg.layer("mak-spotlight",     { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
-    hg.layer("mak-notifications", { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
-    hg.layer("mak-osd",           { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
-    hg.layer("mak-switcher",      { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
-    hg.layer("mak-menu",          { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.2 })
+    -- The dock: glass only in its blur region (the plate), drawn by the patched plugin as an
+    -- analytic rounded box for the "quickshell:dock" namespace.
+    hg.layer("quickshell:dock",   { preset = "mak-dock", mask_mode = "region", live_resample = true })
+    -- Control Center: each module is traced as its own glass shape. The shell fills them
+    -- at ~7-10% alpha (and draws no shadow), so the cutoff sits just under that.
+    hg.layer("mak-cc",            { preset = "mak-ui",  mask_mode = "contour", mask_threshold = 0.03 })
+    hg.layer("mak-spotlight",     { preset = "mak-menu", mask_mode = "contour", mask_threshold = 0.03 })
+    hg.layer("mak-notifications", { preset = "mak-menu", mask_mode = "contour", mask_threshold = 0.03 })
+    hg.layer("mak-osd",           { preset = "mak-ui", mask_mode = "contour", mask_threshold = 0.03 })
+    hg.layer("mak-switcher",      { preset = "mak-menu", mask_mode = "contour", mask_threshold = 0.03 })
+    hg.layer("mak-menu",          { preset = "mak-menu", mask_mode = "contour", mask_threshold = 0.03 })
     hg.layer("mak-overview",      { exclude = true })   -- draws its own blurred backdrop
     hg.layer("mak-lock",          { exclude = true })
     hg.layer("hyprpicker",        { exclude = true })
@@ -295,7 +338,7 @@ pcall(function()
 end)
 
 -- Without the plugin, give the shell layers Hyprland's (cheaper) blur instead.
-for _, ns in ipairs({ "mak-bar", "mak-dock", "mak-cc", "mak-spotlight", "mak-notifications", "mak-osd", "mak-switcher", "mak-menu" }) do
+for _, ns in ipairs({ "mak-bar", "quickshell:dock", "mak-cc", "mak-spotlight", "mak-notifications", "mak-osd", "mak-switcher", "mak-menu" }) do
     hl.layer_rule({
         name = "blur-" .. ns,
         match = { namespace = "^" .. ns .. "$" },

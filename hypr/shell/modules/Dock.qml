@@ -9,7 +9,7 @@ import qs.theme
 import qs.services
 import qs.components
 
-// macOS Dock (namespace mak-dock): GNOME favourites + running apps, magnification,
+// macOS Dock (namespace quickshell:dock): GNOME favourites + running apps, magnification,
 // running dots, bounce on launch, trash. Autohide is off by default (it then reserves
 // its space); `qs ipc call dock autohide` toggles it at runtime.
 PanelWindow {
@@ -17,20 +17,23 @@ PanelWindow {
     required property var modelData
     screen: modelData
 
-    // ── metrics ─────────────────────────────────────────────────────
+    // ── metrics (Tahoe: plate ≈ 1.5 × icon art, r = 24, 7 px above the screen edge) ──
     // the rice's icon size, shrunk to fit the screen when there are many apps
     readonly property int nApps: items.filter(i => i.kind !== "sep").length
     readonly property int nSeps: items.length - nApps
-    readonly property real fitIcon: (width - 48) / (0.32 + nApps + 0.3 * nSeps + 0.12 * Math.max(0, items.length - 1) + 0.1)
-    readonly property real icon: Math.max(24, Math.min(Theme.dockIcon, Math.floor(fitIcon)))
-    readonly property real maxScale: 1.7
-    readonly property real spacing: Math.round(icon * 0.1)
-    readonly property real padH: Math.round(icon * 0.2)
-    readonly property real padV: Math.round(icon * 0.17)
-    readonly property real bottomGap: 6
+    readonly property real fitIcon: (width - 64) / (0.44 + nApps * 1.1 + 0.45 * nSeps)
+    // Tahoe proportions: never below 48 px (the GNOME rice often runs a smaller dock)
+    readonly property real icon: Math.max(28, Math.min(Math.max(48, Theme.dockIcon), Math.floor(fitIcon)))
+    readonly property real maxScale: 1.6
+    readonly property real spacing: Math.round(icon * 0.12)
+    readonly property real padH: Math.round(icon * 0.25)
+    readonly property real padV: Math.round(icon * 0.25)
+    readonly property real bottomGap: 7
     readonly property real dockH: icon + padV * 2
-    readonly property real headroom: icon * (maxScale - 1) + 36   // magnified icons + tooltip
-    readonly property real sepW: Math.round(icon * 0.3)
+    readonly property real headroom: icon * (maxScale - 1) + 48   // magnified icons + tooltip
+    readonly property real sepW: Math.round(icon * 0.45)
+    // corner radius of the plate; hyprglass draws the quickshell:dock region with r = 24
+    readonly property real plateRadius: Theme.version === "mojave" ? 12 : 24
 
     readonly property bool autohide: Popups.dockAutohide
     property bool revealed: !autohide || dock.hovering || Popups.menuOpen !== "" || overlapFree
@@ -42,7 +45,28 @@ PanelWindow {
     exclusiveZone: autohide ? 0 : dockH + bottomGap
     color: "transparent"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.namespace: "mak-dock"
+    // "quickshell:dock": the (Quickintosh-patched) hyprglass gives this namespace, in region
+    // mode, an analytic rounded plate (r 24) built from the blur region below, so only the
+    // plate is glass: icons, dots and tooltips keep their own alpha.
+    WlrLayershell.namespace: "quickshell:dock"
+    BackgroundEffect.blurRegion: plateRegion
+    Region {
+        id: plateRegion
+        // one pixel of bleed: hyprglass anti-aliases its plate just inside the region
+        x: Math.round(bg.x) - 1
+        y: Math.round(bg.y) - 1
+        width: Math.round(bg.width) + 2
+        height: Math.round(bg.height) + 2
+        // Quickshell does not always resend a changed blur region: republish it
+        onXChanged: republish.restart()
+        onWidthChanged: republish.restart()
+        onYChanged: republish.restart()
+    }
+    Timer {
+        id: republish
+        interval: 0
+        onTriggered: { dock.BackgroundEffect.blurRegion = null; dock.BackgroundEffect.blurRegion = plateRegion; }
+    }
 
     // input only over the dock (plus the magnified area while hovering), so the empty
     // part of the surface never eats clicks meant for windows
@@ -131,17 +155,38 @@ PanelWindow {
         height: dock.dockH
         x: (dock.width - width) / 2
         y: dock.height - dock.bottomGap - height + dock.hideOffset
-        Behavior on y { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-        // Tahoe: a frosted pill, ~22 radius at 56px; Golden Gate: rounder rectangle;
-        // Mojave: the flat shelf
-        radius: Theme.version === "mojave" ? 12 : Math.round(height * (Theme.tahoe ? 0.44 : 0.3))
+        Behavior on y { NumberAnimation { duration: 320; easing.type: Easing.OutQuint } }
+        radius: dock.plateRadius
+        smoothing: 0
+        traced: false
+        // with hyprglass the plate is (almost) clear: the compositor does tint, blur,
+        // refraction and the specular rim; without it, a frosted tint for Hyprland's blur
         fillColor: Theme.dockTint
-        borderColor: Theme.glassHair
-        rim: Theme.dark ? 0.75 : 1
-        shadowStrength: 1.1
-        shadowBlur: 26
-        shadowY: 6
+        liquidFill: Theme.dockClear
+        // over hyprglass its bevel and specular light draw the rim (a QML line would not
+        // sit exactly on the compositor's rounded plate)
+        borderColor: Theme.compositorGlass ? Qt.rgba(0, 0, 0, 0) : Theme.glassHair
+        rim: Theme.compositorGlass ? 0 : (Theme.dark ? 0.75 : 1)
+        shadowStrength: 0.7
+        shadowBlur: 22
+        shadowY: 5
     }
+
+    // the all-round light edge of Tahoe's dock (hyprglass' bevel lights one side only)
+    Glass {
+        visible: Theme.compositorGlass
+        x: bg.x + dock.rimInset; y: bg.y + dock.rimInset
+        width: bg.width - 2 * dock.rimInset; height: bg.height - 2 * dock.rimInset
+        radius: dock.plateRadius - dock.rimInset
+        smoothing: 0
+        shadow: false
+        traced: false
+        fillColor: Qt.rgba(0, 0, 0, 0)
+        liquidFill: Qt.rgba(0, 0, 0, 0)
+        borderColor: Theme.glassEdge
+        rim: Theme.dark ? 0.8 : 1
+    }
+    property real rimInset: 0
 
     // hover tracking: a passive handler on the whole surface; the input mask limits it
     // to the dock (and the magnified area while hovering)
@@ -181,8 +226,8 @@ PanelWindow {
                     visible: cell.isSep
                     anchors.centerIn: parent
                     width: 1
-                    height: dock.icon * 0.78
-                    color: Theme.dark ? Qt.rgba(1, 1, 1, 0.2) : Qt.rgba(0, 0, 0, 0.18)
+                    height: dock.icon * 0.82
+                    color: Theme.dark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.16)
                 }
 
                 DockIcon {
@@ -192,8 +237,8 @@ PanelWindow {
                     maxSize: dock.icon * dock.maxScale
                     anchors.bottom: parent.bottom
                     anchors.horizontalCenter: parent.horizontalCenter
-                    showLabel: cell.s > 1.35 && dock.hoverAmt > 0.9
-                    dotOffset: dock.padV * 0.55
+                    showLabel: dock.hoverAmt > 0.5
+                    dotOffset: dock.padV * 0.5
                 }
             }
         }

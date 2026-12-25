@@ -43,6 +43,13 @@ Singleton {
         sink.audio.muted = false;
         sink.audio.volume = Math.max(0, Math.min(1, v));
     }
+    // output devices (real sinks, not app streams) for the Control Center's Sound panel
+    readonly property var sinks: Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio)
+    function setSink(node) {
+        if (dryRun) { console.info("mak dry-run: default sink", node?.name); return; }
+        Pipewire.preferredDefaultAudioSink = node;
+    }
+    function openSoundSettings() { run(["sh", "-c", "command -v pavucontrol >/dev/null && exec pavucontrol || exec gnome-control-center sound"]); }
     function toggleMute() { if (hasAudio) sink.audio.muted = !sink.audio.muted; }
 
     // ── brightness (brightnessctl) ───────────────────────────────────
@@ -92,6 +99,13 @@ Singleton {
         if (dryRun) { console.info("mak dry-run: bluetooth toggle"); return; }
         if (btAdapter) btAdapter.enabled = !btAdapter.enabled;
     }
+
+    function toggleBtDevice(dev) {
+        if (!dev) return;
+        if (dryRun) { console.info("mak dry-run: bluetooth", dev.connected ? "disconnect" : "connect", dev.address); return; }
+        if (dev.connected) dev.disconnect(); else dev.connect();
+    }
+    function openBluetoothSettings() { run(["sh", "-c", "command -v blueman-manager >/dev/null && exec blueman-manager || exec gnome-control-center bluetooth"]); }
 
     // ── focus / keep awake ───────────────────────────────────────────
     property bool dnd: false

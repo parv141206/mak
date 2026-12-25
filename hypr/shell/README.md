@@ -35,14 +35,18 @@ wallpaper. It follows the GNOME mak rice (read-only): design version (Tahoe / Go
 | namespace           | layer      | compositor rule |
 |---------------------|------------|-----------------|
 | `mak-wallpaper`     | background | none |
-| `mak-bar`, `mak-dock` | top      | `blur`, `ignore_alpha 0.2` |
-| `mak-menu`, `mak-cc`, `mak-spotlight`, `mak-notifications`, `mak-osd`, `mak-switcher` | overlay | `blur`, `ignore_alpha 0.2`, `no_anim` (the shell animates) |
+| `mak-bar`           | top        | hyprglass `mak-bar` (alpha mask) |
+| `quickshell:dock`   | top        | hyprglass `mak-dock`, **region** mask: only the plate (its `BackgroundEffect` blur region) is glass. The Quickintosh-patched plugin draws this namespace as an analytic rounded plate (r 24) |
+| `mak-menu`, `mak-cc`, `mak-spotlight`, `mak-notifications`, `mak-osd`, `mak-switcher` | overlay | hyprglass `mak-ui` / `mak-menu`, **contour** mask at 0.03, `no_anim` (the shell animates) |
 | `mak-overview`      | overlay    | `no_anim`, **no blur** (the shell draws its own blurred wallpaper backdrop so it fades smoothly) |
 | `mak-lock`          | session lock | — |
 
-Glass surfaces keep their soft shadows under alpha 0.2 so `ignore_alpha 0.2` blurs only the
-glass body. `shaders/glass.frag` adds the liquid-glass edge (lensing band, specular rim,
-hairline) on top of the compositor blur; the precompiled `glass.frag.qsb` is committed
+Liquid glass is drawn by hyprglass (presets in `compositor/hyprland.lua`): tint, blur,
+saturation, lens refraction at the rim (`edge_height`), specular light. Over it a `Glass`
+item is only a clear fill (7-10 % alpha, just above the 0.03 contour cutoff, so the
+compositor traces each shape) plus a light hairline/specular rim drawn by
+`shaders/glass.frag`, and no QML shadow (it would be traced as glass). Without the plugin
+`Glass` falls back to a frosted tint for Hyprland's blur with its own lensing band; the precompiled `glass.frag.qsb` is committed
 (rebuild: `/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o shaders/glass.frag.qsb shaders/glass.frag`).
 
 ## Lock screen safety
@@ -60,6 +64,9 @@ TTY (Ctrl+Alt+F3), log in, and either restart the shell and lock/unlock again
 - `MAK_LOCK_STUB=1` — the lock screen uses a stub instead of PAM: `test` unlocks,
   anything else fails (to test the UI without real passwords).
 - `MAK_THEME_VERSION`, `MAK_THEME_DARK`, `MAK_WALLPAPER` — override what is read from GNOME.
+  `MAK_THEME_DARK=1|0` also sets the compositor's glass theme (`hyprland.lua`).
+- The Hyprland session always uses the Tahoe design (it is the liquid-glass one);
+  `MAK_HYPR_FOLLOW_DESIGN=1` makes it follow the GNOME rice's design version instead.
 
 ## Files
 

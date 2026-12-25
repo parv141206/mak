@@ -24,8 +24,11 @@ Singleton {
     property string overrideVersion: Quickshell.env("MAK_THEME_VERSION") || ""
     property string overrideDark: Quickshell.env("MAK_THEME_DARK") || ""
 
+    // The Hyprland session is the liquid-glass (Tahoe) desktop: hyprglass only reads as
+    // Tahoe glass. MAK_HYPR_FOLLOW_DESIGN=1 makes it follow the GNOME rice's design version.
+    readonly property bool followDesign: Quickshell.env("MAK_HYPR_FOLLOW_DESIGN") === "1"
     readonly property string version: {
-        const v = overrideVersion || gsVersion;
+        const v = overrideVersion || (followDesign ? gsVersion : "tahoe");
         return (v === "tahoe" || v === "goldengate" || v === "mojave") ? v : "tahoe";
     }
     readonly property bool dark: overrideDark !== "" ? (overrideDark === "1" || overrideDark === "dark") : gsScheme === "prefer-dark"
@@ -72,6 +75,17 @@ Singleton {
     readonly property color glassHair: dark ? Qt.rgba(0, 0, 0, 0.30) : Qt.rgba(0, 0, 0, 0.05)
     // the dock: same glass, a touch clearer in light mode (Tahoe's dock shows the wallpaper)
     readonly property color dockTint: tahoe ? (dark ? Qt.rgba(0.06, 0.06, 0.07, 0.30) : Qt.rgba(0.99, 0.99, 1, 0.26)) : dockFill
+    // over hyprglass the dock plate is clear glass: the compositor tints and lights it
+    readonly property color dockClear: Qt.rgba(1, 1, 1, 0.0)
+    // the light edge of clear glass (a hairline under the specular rim)
+    readonly property color glassEdge: dark ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.70)
+    // Control Center modules / panels over hyprglass (contour mode, mask threshold 0.02):
+    // just enough alpha for the compositor to trace the shape, the glass does the rest
+    readonly property color clearFill: dark ? Qt.rgba(0, 0, 0, 0.07) : Qt.rgba(1, 1, 1, 0.10)
+    readonly property color ccFill: compositorGlass ? clearFill : glassTint
+    // a control sitting on clear glass (off circle in a pill, list icon disc)
+    readonly property color glassControl: dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.45)
+    readonly property color glassHover: dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.35)
     // a control (circle, pill) that sits on glass, off state
     readonly property color controlOff: dark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(1, 1, 1, 0.42)
     readonly property color controlOffHover: dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.6)
