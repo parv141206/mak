@@ -3489,3 +3489,155 @@
 .mak-clip-key { font-weight: 600; min-width: 22px; text-align: right; }
 .mak-clip-empty { padding: 40px; opacity: 0.5; font-size: 14px; }
 .mak-clip-hint { font-size: 11px; opacity: 0.45; padding: 6px 0 2px; }
+
+/* ── Control Center: Edit Controls (modules/topbar/controlCenterEditor.js) ───────────── */
+
+/* 1x1: a round button, the toggle's own icon circle grown to the whole tile */
+.quick-settings .quick-toggle.mak-cc-1x1,
+.quick-settings .quick-toggle.mak-cc-1x1:checked,
+.quick-settings .quick-toggle.mak-cc-1x1:hover,
+.quick-settings .quick-toggle-has-menu.mak-cc-1x1,
+.quick-settings .quick-toggle-has-menu.mak-cc-1x1:checked,
+.quick-settings .quick-toggle-has-menu.mak-cc-1x1:hover,
+.quick-settings .quick-toggle-has-menu.mak-cc-1x1 .quick-toggle,
+.quick-settings .quick-toggle-has-menu.mak-cc-1x1 .quick-toggle:checked,
+.quick-settings .quick-toggle-has-menu.mak-cc-1x1 .quick-toggle:hover { background-color: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important; min-width: 0 !important; }
+.quick-settings .quick-toggle.mak-cc-1x1 > StBoxLayout,
+.quick-settings .quick-toggle-has-menu.mak-cc-1x1 .quick-toggle > StBoxLayout { padding: 0 !important; spacing: 0 !important; }
+.quick-settings .mak-cc-1x1 .quick-toggle-icon { icon-size: 18px !important; padding: 15px !important; }
+.quick-settings .quick-toggle.mak-cc-1x1:hover .quick-toggle-icon,
+.quick-settings .quick-toggle-has-menu.mak-cc-1x1:hover .quick-toggle-icon { box-shadow: inset 0 0 0 30px rgba(255, 255, 255, 0.06) !important; }
+
+/* 2x2: a rounded block, icon top-left and title at the bottom */
+.quick-settings .quick-toggle.mak-cc-2x2,
+.quick-settings .quick-toggle.mak-cc-2x2:checked,
+.quick-settings .quick-toggle-has-menu.mak-cc-2x2,
+.quick-settings .quick-toggle-has-menu.mak-cc-2x2:checked { border-radius: 24px !important; }
+.quick-settings .quick-toggle-has-menu.mak-cc-2x2 .quick-toggle,
+.quick-settings .quick-toggle-has-menu.mak-cc-2x2 .quick-toggle:checked { border-radius: 24px 0 0 24px !important; }
+.quick-settings .quick-toggle.mak-cc-2x2 > StBoxLayout,
+.quick-settings .quick-toggle-has-menu.mak-cc-2x2 .quick-toggle > StBoxLayout { padding: 10px 6px 10px 6px !important; spacing: 6px !important; }
+.quick-settings .mak-cc-2x2 .quick-toggle-icon { icon-size: 20px !important; padding: 10px !important; }
+.quick-settings .mak-cc-2x2 .quick-toggle-title { font-size: 14px !important; }
+
+/* Now Playing */
+.mak-cc-nowplaying {
+    background-color: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 24px;
+    padding: 6px 8px;
+    min-height: 40px;
+    color: #ffffff;
+}
+.mak-cc-light .mak-cc-nowplaying { background-color: rgba(0, 0, 0, 0.05); border-color: rgba(0, 0, 0, 0.06); color: #1d1d1f; }
+.mak-cc-np-box { spacing: 10px; }
+.mak-cc-np-artbin { border-radius: 9px; background-color: rgba(255, 255, 255, 0.14); padding: 7px; }
+.mak-cc-np-artbin.has-art { padding: 0; background-color: transparent; }
+.mak-cc-np-art { icon-size: 22px; }
+.mak-cc-np-artbin.has-art .mak-cc-np-art { icon-size: 36px; }
+.mak-cc-np-title { font-weight: 600; font-size: 13px; }
+.mak-cc-np-artist { font-size: 11px; color: rgba(255, 255, 255, 0.6); }
+.mak-cc-light .mak-cc-np-artist { color: rgba(0, 0, 0, 0.5); }
+.mak-cc-np-controls { spacing: 2px; }
+.mak-cc-np-btn { border-radius: 999px; padding: 7px; color: inherit; }
+.mak-cc-np-btn StIcon { icon-size: 16px; }
+.mak-cc-np-btn:hover { background-color: rgba(255, 255, 255, 0.12); }
+.mak-cc-np-btn:insensitive { color: rgba(255, 255, 255, 0.35); }
+.mak-cc-2x2 .mak-cc-np-box { padding: 6px 4px; spacing: 6px; }
+.mak-cc-2x2 .mak-cc-np-artbin { padding: 10px; border-radius: 12px; }
+.mak-cc-2x2 .mak-cc-np-art { icon-size: 26px; }
+.mak-cc-2x2 .mak-cc-np-artbin.has-art .mak-cc-np-art { icon-size: 52px; }
+
+/* "Edit Controls" / "Done" */
+.mak-cc-footer { padding-top: 10px; }
+.mak-cc-edit-btn {
+    font-size: 12px; font-weight: 600; color: rgba(255, 255, 255, 0.72);
+    padding: 5px 14px; border-radius: 999px; background-color: transparent;
+}
+.mak-cc-edit-btn:hover, .mak-cc-edit-btn:focus { background-color: rgba(255, 255, 255, 0.10); color: #ffffff; }
+.mak-cc-light .mak-cc-edit-btn { color: rgba(0, 0, 0, 0.6); }
+.mak-cc-light .mak-cc-edit-btn:hover { background-color: rgba(0, 0, 0, 0.06); color: #000000; }
+.mak-cc-edit-btn.mak-cc-done-btn {
+    font-size: 13px; font-weight: 700; color: #ffffff; padding: 7px 30px;
+    background-color: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.mak-cc-edit-btn.mak-cc-done-btn:hover { background-color: rgba(255, 255, 255, 0.24); }
+.mak-cc-light .mak-cc-edit-btn.mak-cc-done-btn { color: #000000; background-color: rgba(0, 0, 0, 0.07); border-color: rgba(0, 0, 0, 0.08); }
+
+/* Edit mode on the tiles */
+.mak-cc-shield { background-color: transparent; border-radius: 26px; border: 2px solid transparent; }
+.mak-cc-shield:hover { background-color: rgba(255, 255, 255, 0.04); }
+.mak-cc-shield.selected { border-color: #0a84ff; background-color: rgba(10, 132, 255, 0.10); }
+.mak-cc-remove {
+    width: 22px; height: 22px; min-width: 22px; min-height: 22px; padding: 0;
+    border-radius: 999px; background-color: rgba(98, 98, 104, 0.96); color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.mak-cc-remove:hover { background-color: rgba(128, 128, 136, 1); }
+.mak-cc-remove-icon { icon-size: 12px; }
+.mak-cc-resize { width: 22px; height: 22px; padding: 0; border-radius: 999px; background-color: transparent; }
+
+/* The gallery: the Control Center's own material, near-opaque (no shell glass: see controlCenterEditor.js) */
+.mak-cc-gallery {
+    border-radius: 28px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+    padding: 16px 16px 14px 16px;
+    spacing: 12px;
+    color: #ffffff;
+}
+.mak-cc-gallery.drop-remove { border-color: rgba(255, 69, 58, 0.8); }
+.mak-cc-gallery.mak-cc-light { border-color: rgba(0, 0, 0, 0.08); color: #1d1d1f; }
+.mak-cc-search {
+    border-radius: 999px; padding: 7px 12px; font-size: 13px;
+    background-color: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.08);
+    color: inherit; caret-color: #ffffff; selected-color: #ffffff; selection-background-color: #0a84ff;
+}
+.mak-cc-search StLabel.hint-text { color: rgba(255, 255, 255, 0.45); }
+.mak-cc-search-icon { icon-size: 14px; padding-right: 6px; color: rgba(255, 255, 255, 0.55); }
+.mak-cc-light .mak-cc-search { background-color: rgba(0, 0, 0, 0.06); border-color: rgba(0, 0, 0, 0.05); caret-color: #000000; }
+.mak-cc-light .mak-cc-search StLabel.hint-text, .mak-cc-light .mak-cc-search-icon { color: rgba(0, 0, 0, 0.45); }
+.mak-cc-gallery-body { spacing: 14px; }
+.mak-cc-sidebar { width: 168px; spacing: 2px; }
+.mak-cc-cat { border-radius: 10px; padding: 6px 8px; color: inherit; font-size: 13px; }
+.mak-cc-cat:hover { background-color: rgba(255, 255, 255, 0.07); }
+.mak-cc-cat:checked { background-color: rgba(255, 255, 255, 0.14); font-weight: 600; }
+.mak-cc-light .mak-cc-cat:hover { background-color: rgba(0, 0, 0, 0.05); }
+.mak-cc-light .mak-cc-cat:checked { background-color: rgba(0, 0, 0, 0.09); }
+.mak-cc-cat-row { spacing: 9px; }
+.mak-cc-cat-icon { icon-size: 15px; color: #0a84ff; }
+.mak-cc-gallery-list { spacing: 6px; padding-right: 6px; }
+.mak-cc-section-title { font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, 0.55); padding: 6px 2px 4px 2px; }
+.mak-cc-light .mak-cc-section-title { color: rgba(0, 0, 0, 0.5); }
+.mak-cc-gallery-grid { padding-bottom: 6px; }
+.mak-cc-gtile { border-radius: 14px; padding: 6px 2px; color: inherit; }
+.mak-cc-gtile:hover { background-color: rgba(255, 255, 255, 0.05); }
+.mak-cc-light .mak-cc-gtile:hover { background-color: rgba(0, 0, 0, 0.04); }
+.mak-cc-gtile-shape {
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    margin: 5px;
+}
+.mak-cc-gtile-shape.round { width: 50px; height: 50px; border-radius: 999px; }
+.mak-cc-gtile-shape.wide { width: 128px; height: 50px; border-radius: 999px; }
+.mak-cc-light .mak-cc-gtile-shape { background-color: rgba(0, 0, 0, 0.07); border-color: rgba(0, 0, 0, 0.05); }
+.mak-cc-gtile-icon { icon-size: 20px; }
+.mak-cc-gtile-label { font-size: 11px; padding-top: 4px; max-width: 96px; }
+.mak-cc-badge { width: 18px; height: 18px; border-radius: 999px; border: 1.5px solid rgba(30, 30, 32, 0.9); }
+.mak-cc-badge.on { background-color: #0a84ff; }
+.mak-cc-badge.add { background-color: #30d158; }
+.mak-cc-badge-icon { icon-size: 10px; color: #ffffff; }
+.mak-cc-empty { padding: 40px; color: rgba(255, 255, 255, 0.5); }
+.mak-cc-gallery-footer { spacing: 10px; padding-top: 2px; }
+.mak-cc-hint { font-size: 12px; color: rgba(255, 255, 255, 0.55); }
+.mak-cc-light .mak-cc-hint { color: rgba(0, 0, 0, 0.5); }
+.mak-cc-pill {
+    border-radius: 999px; padding: 6px 16px; font-size: 12px; font-weight: 600; color: inherit;
+    background-color: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.10);
+}
+.mak-cc-pill:hover { background-color: rgba(255, 255, 255, 0.22); }
+.mak-cc-light .mak-cc-pill { background-color: rgba(0, 0, 0, 0.07); border-color: rgba(0, 0, 0, 0.06); }

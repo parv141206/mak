@@ -1855,6 +1855,11 @@
       <summary>Liquid Glass on shell surfaces</summary>
       <description>Blur and lens the backdrop of every shell menu, popup, banner, HUD, switcher and dialog with one shared glass material. Off: the same surfaces use the solid material.</description>
     </key>
+    <key type="s" name="control-center-layout">
+      <default>''</default>
+      <summary>Control Center layout</summary>
+      <description>JSON written by the Control Center's Edit Controls mode: {"v":1,"order":[ids],"hidden":[ids],"sizes":{id:"1x1|2x1|4x1|2x2"}}. Empty means the usual controls.</description>
+    </key>
   </schema>
 </schemalist>
 

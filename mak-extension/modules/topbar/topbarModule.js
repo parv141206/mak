@@ -152,6 +152,7 @@ export class TopBarModule {
     }
 
     enable() {
+        this._ccEditorOff = false;
         // 1. Hide default GNOME Activities / Workspace Indicator
         this._hideActivities(true);
 
@@ -217,6 +218,7 @@ export class TopBarModule {
             this._enableStats();
         if (this._getBool('quick-keep-awake', true))
             this._enableKeepAwake();
+        this._enableControlCenterEditor();
 
         // 7c. Dynamic Island
         if (this._settings.get_boolean('dynamic-island-enabled')) {
@@ -504,6 +506,24 @@ export class TopBarModule {
         } catch (err) {
             console.warn('[Mak TopBar] Could not add Keep Awake:', err);
         }
+    }
+
+    // Control Center "Edit Controls" (layout, sizes, add/remove), see controlCenterEditor.js.
+    async _enableControlCenterEditor() {
+        if (this._ccEditor) return;
+        try {
+            const { ControlCenterEditor } = await import(`./controlCenterEditor.js?v=${Date.now()}`);
+            if (this._ccEditor || this._ccEditorOff) return;
+            this._ccEditor = new ControlCenterEditor(this._extension);
+            this._ccEditor.enable();
+        } catch (err) {
+            console.warn('[Mak TopBar] Could not set up Control Center editing:', err);
+        }
+    }
+
+    _disableControlCenterEditor() {
+        try { this._ccEditor?.disable(); } catch (e) { console.warn('[Mak TopBar] CC editor disable:', e); }
+        this._ccEditor = null;
     }
 
     _disableKeepAwake() {
@@ -995,6 +1015,8 @@ export class TopBarModule {
         this._restoreClock();
         this._hideActivities(false);
 
+        this._ccEditorOff = true;
+        this._disableControlCenterEditor();
         this._disableGlobalMenu();
         this._disableDynamicIsland();
         this._disableNotesButton();
