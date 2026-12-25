@@ -116,8 +116,9 @@ StWidget.widget.widget-blurred-surface {
 .widget-gallery-drawer {
 	background-color: rgba(30, 30, 34, 0.94);
 	border: 1px solid rgba(255, 255, 255, 0.14);
-	border-radius: 26px 26px 0 0;
-	box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.35);
+	border-radius: 26px;
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+	color: #f5f5f7;
 	padding: 12px 18px;
 }
 
@@ -245,3 +246,39 @@ StWidget.widget.widget-blurred-surface {
 	padding: 10px 14px;
 	spacing: 8px;
 }
+
+/* mak: light sheet (follows color-scheme) */
+.widget-gallery-drawer.light {
+	background-color: rgba(246, 246, 248, 0.96);
+	border: 1px solid rgba(255, 255, 255, 0.9);
+	box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
+	color: #1d1d1f;
+}
+.widget-gallery-drawer.dark .widget-gallery-title,
+.widget-gallery-drawer.dark .widget-gallery-preview-title { color: #f5f5f7; }
+.widget-gallery-drawer.light .widget-gallery-title,
+.widget-gallery-drawer.light .widget-gallery-preview-title { color: #1d1d1f; }
+.widget-gallery-drawer.light .widget-gallery-section-header { color: rgba(0, 0, 0, 0.62); }
+.widget-gallery-drawer.light .widget-gallery-size-label { color: rgba(0, 0, 0, 0.55); }
+.widget-gallery-drawer.light .widget-gallery-empty-label { color: rgba(0, 0, 0, 0.55); }
+.widget-gallery-drawer.light .widget-gallery-empty-icon { color: rgba(0, 0, 0, 0.35); }
+.widget-gallery-drawer.light .button.widget-gallery-button,
+.widget-gallery-drawer.light .button.widget-gallery-size-chip {
+	background-color: rgba(0, 0, 0, 0.06);
+	border-color: rgba(0, 0, 0, 0.08);
+	color: #1d1d1f;
+}
+.widget-gallery-drawer.light .widget-gallery-button:hover,
+.widget-gallery-drawer.light .widget-gallery-size-chip:hover { background-color: rgba(0, 0, 0, 0.10); }
+.widget-gallery-drawer.light .button.widget-gallery-size-chip-selected,
+.widget-gallery-drawer.light .widget-accent-button { color: white; }
+.widget-gallery-drawer.light .widget-gallery-search-entry,
+.widget-gallery-drawer.light .widget-gallery-search-entry:hover,
+.widget-gallery-drawer.light .widget-gallery-search-entry:focus {
+	background-color: rgba(0, 0, 0, 0.05);
+	border-color: rgba(0, 0, 0, 0.08);
+	color: #1d1d1f;
+}
+.widget-gallery-drawer.light .widget-gallery-card:hover { background-color: rgba(0, 0, 0, 0.05); border-color: rgba(0, 0, 0, 0.10); }
+.widget-gallery-drawer.light .widget-gallery-search-entry StLabel.hint-text { color: rgba(0, 0, 0, 0.38); }
+.widget-gallery-drawer.dark .widget-gallery-search-entry StLabel.hint-text { color: rgba(255, 255, 255, 0.40); }

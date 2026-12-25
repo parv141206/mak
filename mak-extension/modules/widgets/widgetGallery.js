@@ -1,3 +1,4 @@
+import Gio from 'gi://Gio';
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import {VERTICAL, setScrollViewChild} from './compatibility.js';
@@ -422,6 +423,16 @@ export class WidgetGallery {
 		return Main.layoutManager.primaryMonitor ?? Main.layoutManager.monitors?.[0] ?? null;
 	};
 
+	_syncScheme() {
+		let dark = true;
+		try {
+			dark = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'})
+				.get_string('color-scheme') === 'prefer-dark';
+		} catch (_e) {}
+		this._drawer.remove_style_class_name(dark ? 'light' : 'dark');
+		this._drawer.add_style_class_name(dark ? 'dark' : 'light');
+	};
+
 	_syncGeometry() {
 
 		const monitor = this._monitor();
@@ -431,10 +442,12 @@ export class WidgetGallery {
 		const drawerWidth = Math.min(980, availableWidth);
 		const smallPreviewSize = Math.min(170, Math.max(90, Math.floor(monitor.height * 0.4 * 0.36)));
 		const previewHeight = Math.min(CARD_WIDTH, Math.ceil(smallPreviewSize * 460 / 220 + 16));
-		const drawerHeight = Math.min(monitor.height - DRAWER_MARGIN * 2,
-			Math.max(Math.round(monitor.height * 0.72), previewHeight + 280));
+		const bottomGap = 96; // float above the dock, macOS-style sheet
+		const topGap = (Main.panel?.height ?? 32) + DRAWER_MARGIN;
+		const drawerHeight = Math.min(monitor.height - bottomGap - topGap,
+			Math.max(Math.round(monitor.height * 0.62), previewHeight + 280));
 		this._overlay.set_position(monitor.x + Math.round((monitor.width - drawerWidth) / 2),
-			monitor.y + monitor.height - drawerHeight);
+			monitor.y + monitor.height - bottomGap - drawerHeight);
 		this._overlay.set_size(drawerWidth, drawerHeight);
 		this._drawer.set_size(drawerWidth, drawerHeight);
 		this._drawer.set_position(0, 0);
@@ -484,6 +497,7 @@ export class WidgetGallery {
 		if (!this._overlay || this._isOpen) return;
 
 		this._animation.cancel();
+		this._syncScheme();
 		this._syncGeometry();
 		this._disarmReset();
 		this._updateEditButton();
