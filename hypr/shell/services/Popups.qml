@@ -15,6 +15,11 @@ Singleton {
     property bool switcherOpen: false
     property string dialog: ""            // "" | "about" | "restart" | "shutdown" | "logout"
     property bool locked: false
+    // Persist the lock across shell restarts: if this process dies or is restarted while
+    // locked, mak-hypr-shell sees the marker and re-locks with the new process (Hyprland
+    // keeps the session locked meanwhile; misc.allow_session_lock_restore lets us take over).
+    readonly property string lockMarker: (Quickshell.env("XDG_RUNTIME_DIR") || "/tmp") + "/mak-hypr-locked"
+    onLockedChanged: Quickshell.execDetached(locked ? ["touch", lockMarker] : ["rm", "-f", lockMarker])
     property bool dockAutohide: Quickshell.env("MAK_DOCK_AUTOHIDE") === "1"
     // the Dock's right-click menu: { item, cx (x of the icon centre on its screen), bottom
     // (gap from the screen bottom to the menu), favorites (desktop ids) } or null

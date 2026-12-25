@@ -162,6 +162,9 @@ hl.config({
         animate_manual_resizes   = false,
         animate_mouse_windowdragging = false,
         disable_autoreload       = true,   -- we reload explicitly; no inotify churn
+        -- a restarted shell may take over the lock from one that died while locked
+        -- (otherwise the screen stays on Hyprland's "lock client died" fallback)
+        allow_session_lock_restore = true,
     },
     binds = {
         allow_workspace_cycles = true,
@@ -578,7 +581,7 @@ bind(M .. " + CTRL + SHIFT + ESCAPE", hl.dsp.exit(), { description = "Log out" }
 ------------------------------------------------------------------------------
 hl.on("hyprland.start", function()
     hl.exec_cmd(BIN .. "/mak-hypr-session-start")
-    hl.exec_cmd(BIN .. "/mak-hypr-shell start")
+    hl.exec_cmd(BIN .. "/mak-hypr-shell login")   -- fresh session: drop any stale lock marker
 end)
 
 -- Optional personal overrides that survive reinstalls.
