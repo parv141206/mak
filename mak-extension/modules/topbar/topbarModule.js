@@ -12,6 +12,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
 import { MusicController } from './dynamic-music-pill/controller.js';
+import { CcPillGlass } from './ccPillGlass.js';
 
 const _uid = Math.floor(Math.random() * 10000000);
 const { KiwiMenu } = await import(`./kiwimenu.js?v=${_uid}`);
@@ -517,6 +518,14 @@ export class TopBarModule {
             const on = this._settings.get_boolean('control-center-pills-only');
             if (on) box.add_style_class_name('mak-cc-pills-only');
             else box.remove_style_class_name('mak-cc-pills-only');
+            // each pill gets its own frosted blur so text stays readable over busy windows
+            if (on && !this._ccPillGlass) {
+                this._ccPillGlass = new CcPillGlass();
+                this._ccPillGlass.enable();
+            } else if (!on && this._ccPillGlass) {
+                this._ccPillGlass.disable();
+                this._ccPillGlass = null;
+            }
         } catch (e) {
             console.warn('[Mak TopBar] pills-only:', e);
         }
@@ -537,6 +546,8 @@ export class TopBarModule {
 
     _disableControlCenterEditor() {
         try { Main.panel.statusArea.quickSettings?.menu?.box?.remove_style_class_name('mak-cc-pills-only'); } catch (e) {}
+        try { this._ccPillGlass?.disable(); } catch (e) {}
+        this._ccPillGlass = null;
         try { this._ccEditor?.disable(); } catch (e) { console.warn('[Mak TopBar] CC editor disable:', e); }
         this._ccEditor = null;
     }
