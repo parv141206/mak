@@ -850,9 +850,21 @@
     </key>
 
     <key type="as" name="topbar-right-box-order">
-      <default>['system-monitor', 'MakUserSwitcher', 'keyboard', 'MakBluetoothBattery', 'quickSettings', 'MakCaffeine', 'MakPowerSaver', 'MakNotes', 'MakClipboard', 'MakSpotlight', 'MakControlCenter', 'MakQuickSettings', 'dateMenu']</default>
+      <default>['MakStats', 'system-monitor', 'MakUserSwitcher', 'keyboard', 'MakBluetoothBattery', 'quickSettings', 'MakCaffeine', 'MakPowerSaver', 'MakNotes', 'MakClipboard', 'MakSpotlight', 'MakControlCenter', 'MakQuickSettings', 'dateMenu']</default>
       <summary>Top Bar Right Box Items Order</summary>
-      <description>Ordered list of statusArea indicator roles for the right side of the panel.</description>
+      <description>Ordered list of statusArea indicator roles for the right side of the panel. Items not listed sit to the left of the listed ones.</description>
+    </key>
+
+    <key type="as" name="topbar-hidden-items">
+      <default>[]</default>
+      <summary>Hidden Top Bar Items</summary>
+      <description>statusArea roles of right-side menu bar items to hide (set from the mak app's Menu Bar page).</description>
+    </key>
+
+    <key type="s" name="topbar-known-items">
+      <default>''</default>
+      <summary>Top Bar Items Present</summary>
+      <description>Written by the extension: JSON [{"id","label"}] of the right-side menu bar items currently in the bar, in order. Read by the mak app's arrange list.</description>
     </key>
 
     <key type="b" name="topbar-global-menu">

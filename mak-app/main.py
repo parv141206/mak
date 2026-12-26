@@ -14,7 +14,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gio', '2.0')
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 from settings_bridge import MakSettingsBridge
 import theme_manager
@@ -1281,6 +1281,8 @@ class MakAppWindow(Adw.ApplicationWindow):
         self._note("App Store Command")
         apple.add(store)
 
+        self._build_menubar_items(page)
+
         look = self._group(page, "Appearance")
         opacity_holder = {}
 
@@ -1304,6 +1306,151 @@ class MakAppWindow(Adw.ApplicationWindow):
         self._color(colors, "Icons", None, b.get_topbar_icon_color, b.set_topbar_icon_color)
         self._color(colors, "Tint", None, b.get_topbar_tint_color, b.set_topbar_tint_color)
         self._spin(colors, "Tint Strength", None, 0.0, 1.0, 0.02, b.get_topbar_tint_strength, b.set_topbar_tint_strength, 2)
+
+    # Menu Bar items: drag to rearrange, switch to hide --------------------------
+    # The extension publishes what is in the bar (topbar-known-items) and applies
+    # topbar-right-box-order / topbar-hidden-items live (menuBarLayout.js).
+    MB_LABELS = {
+        "MakStats": "System Stats", "system-monitor": "System Monitor",
+        "MakUserSwitcher": "User Switcher", "keyboard": "Input Source",
+        "MakBluetoothBattery": "Bluetooth Battery", "MakBattery": "Battery",
+        "quickSettings": "System Status", "MakCaffeine": "Keep Awake",
+        "MakPowerSaver": "Power Saver", "MakNotes": "Quick Note",
+        "MakClipboard": "Clipboard History", "MakSpotlight": "Spotlight",
+        "MakControlCenter": "Control Center", "MakQuickSettings": "Mak Menu",
+        "dateMenu": "Clock", "widgets-gallery": "Widgets",
+    }
+    MB_ALWAYS_SHOWN = ("quickSettings", "dateMenu")
+
+    def _build_menubar_items(self, page):
+        s = self.bridge.mak
+        if not s or not all(self.bridge._has_key(s, k) for k in
+                            ("topbar-right-box-order", "topbar-hidden-items", "topbar-known-items")):
+            return
+        grp = self._group(page, "Menu Bar Items",
+                          "Drag to rearrange the icons on the right of the menu bar (or use the arrows); "
+                          "the top of the list is the leftmost icon. Switch one off to hide it.")
+        self._note("Rearrange Menu Bar", "reorder order hide show status icons")
+        reset = Gtk.Button(label="Reset", valign=Gtk.Align.CENTER, tooltip_text="Default order, show everything")
+        reset.add_css_class("flat")
+        reset.connect("clicked", self._mb_reset)
+        grp.set_header_suffix(reset)
+        self._mb_group = grp
+        self._mb_rows = []
+        self._mb_focus = None
+        for key in ("topbar-known-items", "topbar-right-box-order", "topbar-hidden-items"):
+            s.connect("changed::" + key, lambda *_: self._debounce("mb-rebuild", self._mb_rebuild, 120))
+        self._mb_rebuild()
+
+    def _mb_items(self):
+        import json
+        s = self.bridge.mak
+        try:
+            known = json.loads(s.get_string("topbar-known-items") or "[]")
+            known = [(str(i["id"]), str(i.get("label") or i["id"])) for i in known if i.get("id")]
+        except Exception:
+            known = []
+        if known:
+            return known
+        # Extension not running yet: show the saved order.
+        return [(i, self.MB_LABELS.get(i, i)) for i in s.get_strv("topbar-right-box-order")]
+
+    def _mb_rebuild(self):
+        s = self.bridge.mak
+        for r in self._mb_rows:
+            self._mb_group.remove(r)
+        self._mb_rows = []
+        items = self._mb_items()
+        hidden = set(s.get_strv("topbar-hidden-items"))
+        ids = [i for i, _ in items]
+        for idx, (iid, label) in enumerate(items):
+            row = Adw.ActionRow(title=label)
+            row.mb_id = iid
+            handle = Gtk.Image.new_from_icon_name("list-drag-handle-symbolic")
+            handle.add_css_class("dim-label")
+            row.add_prefix(handle)
+            up = Gtk.Button(icon_name="go-up-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Move left")
+            down = Gtk.Button(icon_name="go-down-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Move right")
+            for btn, step in ((up, -1), (down, 1)):
+                btn.add_css_class("flat")
+                btn.connect("clicked", lambda _b, i=iid, st=step: self._mb_step(i, st))
+            up.set_sensitive(idx > 0)
+            down.set_sensitive(idx < len(items) - 1)
+            row.add_suffix(up)
+            row.add_suffix(down)
+            sw = Gtk.Switch(valign=Gtk.Align.CENTER, active=iid not in hidden)
+            if iid in self.MB_ALWAYS_SHOWN:
+                row.set_subtitle("Always shown")
+                sw.set_opacity(0)  # keeps the arrows lined up with the other rows
+                sw.set_sensitive(False)
+                sw.set_can_target(False)
+            else:
+                sw.connect("notify::active", lambda w, _p, i=iid: self._mb_set_hidden(i, not w.get_active()))
+            row.add_suffix(sw)
+
+            src = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
+            src.connect("prepare", lambda _s, _x, _y, i=iid: Gdk.ContentProvider.new_for_value(i))
+            src.connect("drag-begin", lambda _s, drag, r=row: Gtk.DragIcon.get_for_drag(drag).set_child(
+                Gtk.Label(label=r.get_title(), margin_start=12, margin_end=12, margin_top=8, margin_bottom=8)))
+            row.add_controller(src)
+            dst = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
+            dst.connect("drop", lambda _t, val, _x, y, r=row: self._mb_drop(val, r, y))
+            row.add_controller(dst)
+
+            self._mb_group.add(row)
+            self._mb_rows.append(row)
+            if self._mb_focus and self._mb_focus[0] == iid:
+                target = up if self._mb_focus[1] < 0 else down
+                (target if target.get_sensitive() else row).grab_focus()
+        self._mb_focus = None
+
+    def _mb_write_order(self, new_ids):
+        """Save new_ids, keeping items that are not in the bar right now next to their old neighbours."""
+        s = self.bridge.mak
+        old = s.get_strv("topbar-right-box-order")
+        final = list(new_ids)
+        prev = None
+        for x in old:
+            if x in final:
+                prev = x
+                continue
+            final.insert(final.index(prev) + 1 if prev in final else 0, x)
+            prev = x
+        s.set_strv("topbar-right-box-order", final)
+
+    def _mb_step(self, iid, step):
+        ids = [r.mb_id for r in self._mb_rows]
+        i = ids.index(iid)
+        j = i + step
+        if 0 <= j < len(ids):
+            ids[i], ids[j] = ids[j], ids[i]
+            self._mb_focus = (iid, step)
+            self._mb_write_order(ids)
+
+    def _mb_drop(self, src_id, row, y):
+        ids = [r.mb_id for r in self._mb_rows]
+        if src_id not in ids or src_id == row.mb_id:
+            return False
+        ids.remove(src_id)
+        at = ids.index(row.mb_id)
+        if y > row.get_height() / 2:
+            at += 1
+        ids.insert(at, src_id)
+        self._mb_write_order(ids)
+        return True
+
+    def _mb_set_hidden(self, iid, hide):
+        s = self.bridge.mak
+        hidden = [h for h in s.get_strv("topbar-hidden-items") if h != iid]
+        if hide:
+            hidden.append(iid)
+        s.set_strv("topbar-hidden-items", hidden)
+
+    def _mb_reset(self, *_):
+        s = self.bridge.mak
+        s.reset("topbar-right-box-order")
+        s.reset("topbar-hidden-items")
+        self._toast("Menu bar order reset")
 
     # Control Center ----------------------------------------------------------
     def _build_controlcenter_page(self):

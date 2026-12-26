@@ -25,6 +25,7 @@ const { DynamicIsland } = await import(`./dynamicIsland.js?v=${_uid}`);
 const { MacBatteryController } = await import(`./macBattery.js?v=${_uid}`);
 const { PowerSaverButton } = await import(`./powerSaverButton.js?v=${_uid}`);
 const { GlobalMenuModule } = await import(`../global-menu/globalMenuModule.js?v=${_uid}`);
+const { MenuBarLayout } = await import(`./menuBarLayout.js?v=${_uid}`);
 
 const AppTitleButton = GObject.registerClass(
     { GTypeName: `MakAppTitleButton_${_uid}` },
@@ -153,6 +154,8 @@ export class TopBarModule {
 
     enable() {
         this._ccEditorOff = false;
+        // Snapshot the stock right-box order before mak adds anything (restored on disable).
+        try { this._menuBarLayout = new MenuBarLayout(this._settings); } catch (e) { this._menuBarLayout = null; }
         // 1. Hide default GNOME Activities / Workspace Indicator
         this._hideActivities(true);
 
@@ -242,13 +245,8 @@ export class TopBarModule {
         }
 
         // 10. Apply exact macOS Right Box sequence & Move Stats to Custom Order
-        this._applyRightBoxOrder();
-
-        if (Main.panel._rightBox) {
-            this._rightBoxChildAddedId = Main.panel._rightBox.connect('child-added', () => {
-                this._applyRightBoxOrder();
-            });
-        }
+        //     (menuBarLayout.js: user order + hidden items from the mak app, re-applied when items come and go)
+        try { this._menuBarLayout?.enable(); } catch (e) { console.warn('[Mak TopBar] menu bar layout:', e); }
 
         // 11. Apply Glass Blur & Styling to Top Bar
         if (this._settings.get_boolean('topbar-blur')) {
@@ -551,7 +549,7 @@ export class TopBarModule {
     async _enableStats() {
         if (this._statsBtn) return;
         try {
-            const { StatsIndicator } = await import(`./statsIndicator.js?v=${Date.now()}`);
+            const { StatsIndicator } = await import('./statsIndicator.js'); // cached: re-registering its GType on re-enable fails
             if (this._statsBtn) return;
             this._statsBtn = new StatsIndicator();
             Main.panel.addToStatusArea('MakStats', this._statsBtn, 0, 'right');
@@ -791,89 +789,7 @@ export class TopBarModule {
     }
 
     _applyRightBoxOrder() {
-        if (this._isRepositioningStats) return;
-        this._isRepositioningStats = true;
-        try {
-            const rightBox = Main.panel._rightBox;
-            if (!rightBox) return;
-
-            let order = [
-                'MakStats',
-                'system-monitor',
-                'MakUserSwitcher',
-                'keyboard',
-                'MakBluetoothBattery',
-                'quickSettings',
-                'MakCaffeine',
-                'MakPowerSaver',
-                'MakNotes',
-                'MakClipboard',
-                'MakSpotlight',
-                'MakControlCenter',
-                'MakQuickSettings',
-                'dateMenu',
-            ];
-
-            if (this._settings?.settings_schema?.has_key('topbar-right-box-order')) {
-                const customOrder = this._settings.get_strv('topbar-right-box-order');
-                if (Array.isArray(customOrder) && customOrder.length > 0) {
-                    order = customOrder.includes('MakStats') ? customOrder : ['MakStats', ...customOrder];
-                }
-            }
-
-            const sysRole = 'system-monitor@gnome-shell-extensions.gcampax.github.com';
-            let sysContainer = Main.panel.statusArea[sysRole]?.container;
-            if (!sysContainer) {
-                const searchBoxes = [Main.panel._rightBox, Main.panel._leftBox, Main.panel._centerBox];
-                for (const box of searchBoxes) {
-                    if (!box) continue;
-                    for (const child of box.get_children()) {
-                        if (child.has_style_class_name?.('system-monitor-stat-sections') ||
-                            child.style_class?.includes('system-monitor') ||
-                            (child.get_children && child.get_children().some(c =>
-                                c.has_style_class_name?.('system-monitor-stat-sections') ||
-                                c.style_class?.includes('system-monitor')))) {
-                            sysContainer = child;
-                            break;
-                        }
-                    }
-                    if (sysContainer) break;
-                }
-            }
-
-            if (sysContainer) {
-                sysContainer.remove_style_class_name('mak-system-stats-left');
-                sysContainer.remove_style_class_name('mak-system-stats-center');
-                sysContainer.add_style_class_name('mak-system-stats-right');
-            }
-
-            order.forEach(role => {
-                let container = null;
-                if (role === 'system-monitor') {
-                    container = sysContainer;
-                } else {
-                    const item = Main.panel.statusArea[role];
-                    container = item?.container;
-                }
-                if (container) {
-                    const currentParent = container.get_parent();
-                    if (currentParent !== rightBox) {
-                        if (currentParent) currentParent.remove_child(container);
-                        rightBox.add_child(container);
-                    } else {
-                        const children = rightBox.get_children();
-                        if (children.length > 0 && children[children.length - 1] !== container) {
-                            rightBox.remove_child(container);
-                            rightBox.add_child(container);
-                        }
-                    }
-                }
-            });
-        } catch (e) {
-            console.warn('[Mak TopBar] Could not apply right box order:', e);
-        } finally {
-            this._isRepositioningStats = false;
-        }
+        this._menuBarLayout?.queue();
     }
 
     _repositionSystemMonitor() {
@@ -1012,10 +928,7 @@ export class TopBarModule {
         }
         this._interfaceSettings = null;
 
-        if (this._rightBoxChildAddedId && Main.panel._rightBox) {
-            try { Main.panel._rightBox.disconnect(this._rightBoxChildAddedId); } catch (e) {}
-            this._rightBoxChildAddedId = 0;
-        }
+        try { this._menuBarLayout?.disable(); } catch (e) {}
 
         try {
             const sysRole = 'system-monitor@gnome-shell-extensions.gcampax.github.com';
@@ -1051,6 +964,9 @@ export class TopBarModule {
         this._disableMediaPill();
         this._disableAppTitle();
         this._disableAppleMenu();
+
+        try { this._menuBarLayout?.restoreStock(); } catch (e) {}
+        this._menuBarLayout = null;
 
         this._removePanelBlur();
         this._removePanelTransparency();
