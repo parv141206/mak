@@ -28,6 +28,7 @@ GNOME_KEYS = [
     ("org.gnome.desktop.interface", "gtk-theme"),
     ("org.gnome.desktop.interface", "icon-theme"),
     ("org.gnome.desktop.interface", "cursor-theme"),
+    ("org.gnome.desktop.interface", "cursor-size"),
     ("org.gnome.desktop.interface", "font-name"),
     ("org.gnome.desktop.interface", "document-font-name"),
     ("org.gnome.desktop.interface", "color-scheme"),
@@ -183,6 +184,13 @@ def apply(p=None, session_files=True):
         if os.path.isdir(os.path.join(HOME, ".local/share/icons", icon)) or os.path.isdir("/usr/share/icons/" + icon) \
                 or os.path.isdir(os.path.join(HOME, ".icons", icon)):
             sets.append(("org.gnome.desktop.interface", "icon-theme", icon))
+            break
+    # macOS uses the black arrow in light and dark alike
+    for cur_theme in ("MacTahoe-cursors", "MacTahoe-light"):
+        if any(os.path.isdir(os.path.join(d, cur_theme, "cursors")) for d in
+               (os.path.join(HOME, ".local/share/icons"), os.path.join(HOME, ".icons"), "/usr/share/icons")):
+            sets += [("org.gnome.desktop.interface", "cursor-theme", cur_theme),
+                     ("org.gnome.desktop.interface", "cursor-size", "24")]
             break
     for schema, key, val in sets:
         _gs("set", schema, key, val)

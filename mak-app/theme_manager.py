@@ -70,7 +70,7 @@ THEMES = {
         "theme_name": ">>>Mac-Dark-solid-purple",
         "color_scheme": "prefer-dark",
         "icon_theme": "MacTahoe-dark",
-        "cursor_theme": "MacTahoe-dark",
+        "cursor_theme": "MacTahoe-cursors",
         "is_dark": True,
         "is_glassy": False,
         "dock_pill_color": "rgba(42, 42, 50, 0.40)",
@@ -84,7 +84,7 @@ THEMES = {
         "theme_name": ">>>Mac-Dark-glassy-purple",
         "color_scheme": "prefer-dark",
         "icon_theme": "MacTahoe-dark",
-        "cursor_theme": "MacTahoe-dark",
+        "cursor_theme": "MacTahoe-cursors",
         "is_dark": True,
         "is_glassy": True,
         "dock_pill_color": "rgba(32, 32, 40, 0.28)",
@@ -98,7 +98,7 @@ THEMES = {
         "theme_name": ">>>Mac-Dark-Amoled-purple",
         "color_scheme": "prefer-dark",
         "icon_theme": "MacTahoe-dark",
-        "cursor_theme": "MacTahoe-dark",
+        "cursor_theme": "MacTahoe-cursors",
         "is_dark": True,
         "is_glassy": False,
         "dock_pill_color": "rgba(24, 24, 28, 0.50)",
@@ -112,7 +112,7 @@ THEMES = {
         "theme_name": ">>>Mac-Dark-Amoled-glassy-purple",
         "color_scheme": "prefer-dark",
         "icon_theme": "MacTahoe-dark",
-        "cursor_theme": "MacTahoe-dark",
+        "cursor_theme": "MacTahoe-cursors",
         "is_dark": True,
         "is_glassy": True,
         "dock_pill_color": "rgba(20, 20, 24, 0.35)",
@@ -126,7 +126,7 @@ THEMES = {
         "theme_name": ">>>Mac-Light-solid-purple",
         "color_scheme": "prefer-light",
         "icon_theme": "MacTahoe-light",
-        "cursor_theme": "MacTahoe-light",
+        "cursor_theme": "MacTahoe-cursors",
         "is_dark": False,
         "is_glassy": False,
         "dock_pill_color": "rgba(255, 255, 255, 0.42)",
@@ -140,7 +140,7 @@ THEMES = {
         "theme_name": ">>>Mac-Light-glassy-purple",
         "color_scheme": "prefer-light",
         "icon_theme": "MacTahoe-light",
-        "cursor_theme": "MacTahoe-light",
+        "cursor_theme": "MacTahoe-cursors",
         "is_dark": False,
         "is_glassy": True,
         "dock_pill_color": "rgba(255, 255, 255, 0.30)",
@@ -6678,7 +6678,7 @@ def apply_global_theme(theme_key):
     except Exception:
         pass
     icon_theme = get_icon_theme_for_accent(curr_acc, is_dark)
-    cursor_theme = theme_info.get("cursor_theme", "MacTahoe-dark")
+    cursor_theme = theme_info.get("cursor_theme", "MacTahoe-cursors")
     source_dir = os.path.join(THEMES_DIR, theme_name)
 
     log = []
