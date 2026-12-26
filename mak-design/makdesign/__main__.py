@@ -17,6 +17,7 @@ from .tokens import resolve
 
 def session():
     A.backup()
+    A.reapply_session_keys()
     A.apply()
     done = threading.Event()
 

@@ -206,6 +206,7 @@ def apply(p=None, session_files=True):
         _gs("set", schema, key, val)
     _sync_mak(p)
     _flatpak()
+    save_session_keys()
     return name
 
 
@@ -290,9 +291,55 @@ def _sync_mak(p):
         "corner-border-color": _corner_border(),
         **_shadow_keys(m),
     }
+    # The design only supplies defaults: a knob the user changed in mak's settings (its value
+    # differs from what mak last wrote) is left alone, so Desktop & Windows edits stick.
+    rec_path = os.path.join(MAK_DIR, "design-defaults.json")
+    try:
+        with open(rec_path, encoding="utf-8") as f:
+            rec = json.load(f)
+    except Exception:
+        rec = {}
     for key, val in vals.items():
-        if _has_key(MAK_SCHEMA, key):
-            _gs("set", MAK_SCHEMA, key, json.dumps(val) if not isinstance(val, bool) else str(val).lower())
+        if not _has_key(MAK_SCHEMA, key):
+            continue
+        cur = _gs("get", MAK_SCHEMA, key)
+        if key in rec and cur != rec[key]:
+            continue  # user's own value
+        _gs("set", MAK_SCHEMA, key, json.dumps(val) if not isinstance(val, bool) else str(val).lower())
+        rec[key] = _gs("get", MAK_SCHEMA, key)
+    try:
+        os.makedirs(MAK_DIR, exist_ok=True)
+        with open(rec_path, "w", encoding="utf-8") as f:
+            json.dump(rec, f, indent=1)
+    except Exception:
+        pass
+
+
+SESSION_KEYS = os.path.join(MAK_DIR, "session-keys.json")
+
+
+def save_session_keys():
+    """Remember this session's GNOME look (accent, scheme, icons…): the logout restore resets it."""
+    vals = {"%s %s" % (s, k): _gs("get", s, k) for s, k in GNOME_KEYS}
+    try:
+        os.makedirs(MAK_DIR, exist_ok=True)
+        with open(SESSION_KEYS, "w", encoding="utf-8") as f:
+            json.dump(vals, f, indent=1)
+    except Exception:
+        pass
+
+
+def reapply_session_keys():
+    """At login: put back what the user had in their last mak session (apply() then sets its own keys)."""
+    try:
+        with open(SESSION_KEYS, encoding="utf-8") as f:
+            vals = json.load(f)
+    except Exception:
+        return
+    for s, k in GNOME_KEYS:
+        v = vals.get("%s %s" % (s, k))
+        if v:
+            subprocess.run(["gsettings", "set", s, k, v.strip("'") if v.startswith("'") else v], capture_output=True)
 
 
 def _flatpak():
@@ -330,6 +377,7 @@ def restore():
     meta = os.path.join(BACKUP_DIR, "gsettings.json")
     if not os.path.exists(meta):
         return False
+    save_session_keys()
     with open(meta, encoding="utf-8") as f:
         vals = json.load(f)
     for s, k in GNOME_KEYS:
