@@ -1860,6 +1860,11 @@
       <summary>Liquid Glass on shell surfaces</summary>
       <description>Blur and lens the backdrop of every shell menu, popup, banner, HUD, switcher and dialog with one shared glass material. Off: the same surfaces use the solid material.</description>
     </key>
+    <key type="b" name="control-center-pills-only">
+      <default>false</default>
+      <summary>Control Center pills only</summary>
+      <description>Hide the Control Center's panel background so each control floats on its own.</description>
+    </key>
     <key type="s" name="control-center-layout">
       <default>''</default>
       <summary>Control Center layout</summary>

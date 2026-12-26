@@ -3641,3 +3641,13 @@
 }
 .mak-cc-pill:hover { background-color: rgba(255, 255, 255, 0.22); }
 .mak-cc-light .mak-cc-pill { background-color: rgba(0, 0, 0, 0.07); border-color: rgba(0, 0, 0, 0.06); }
+
+/* ── Control Center "pills only" ─────────────────────────────────── */
+.quick-settings.mak-cc-pills-only,
+.mak-cc-pills-only {
+    background-color: transparent !important;
+    background-image: none !important;
+    border-color: transparent !important;
+    border-width: 0 !important;
+    box-shadow: none !important;
+}

@@ -9,3 +9,4 @@ Terminal=false
 Categories=Utility;Settings;DesktopSettings;
 Keywords=mac;macos;dock;topbar;spotlight;theme;gaps;
 StartupNotify=true
+StartupWMClass=org.gnome.shell.extensions.mak.controlcenter

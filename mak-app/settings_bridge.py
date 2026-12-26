@@ -1137,6 +1137,9 @@ class MakSettingsBridge:
     def set_notification_radius(self, v): self._set_i("notification-radius", None, None, v)
 
     # ── Quick Settings Individual Liquid Glass Pills Mode ──
+    def get_cc_pills_only(self): return self._get_b("control-center-pills-only", None, None, False)
+    def set_cc_pills_only(self, v): self._set_b("control-center-pills-only", None, None, v)
+
     def get_quick_settings_pills_mode(self):
         if self.liquid_glass and self._has_key(self.liquid_glass, "quick-settings-apply-to"):
             return self.liquid_glass.get_int("quick-settings-apply-to") == 1

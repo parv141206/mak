@@ -219,6 +219,7 @@ export class TopBarModule {
         if (this._getBool('quick-keep-awake', true))
             this._enableKeepAwake();
         this._enableControlCenterEditor();
+        this._syncCcPillsOnly();
 
         // 7c. Dynamic Island
         if (this._settings.get_boolean('dynamic-island-enabled')) {
@@ -269,7 +270,9 @@ export class TopBarModule {
 
         // Settings Listeners
         this._settingsChangedId = this._settings.connect('changed', (s, key) => {
-            if (key === 'topbar-apple-menu') {
+            if (key === 'control-center-pills-only') {
+                this._syncCcPillsOnly();
+            } else if (key === 'topbar-apple-menu') {
                 if (this._settings.get_boolean('topbar-apple-menu')) this._enableAppleMenu();
                 else this._disableAppleMenu();
             } else if (key === 'topbar-global-menu') {
@@ -508,6 +511,19 @@ export class TopBarModule {
         }
     }
 
+    // Control Center "pills only": drop the panel background (CSS + shell glass skip it).
+    _syncCcPillsOnly() {
+        try {
+            const box = Main.panel.statusArea.quickSettings?.menu?.box;
+            if (!box) return;
+            const on = this._settings.get_boolean('control-center-pills-only');
+            if (on) box.add_style_class_name('mak-cc-pills-only');
+            else box.remove_style_class_name('mak-cc-pills-only');
+        } catch (e) {
+            console.warn('[Mak TopBar] pills-only:', e);
+        }
+    }
+
     // Control Center "Edit Controls" (layout, sizes, add/remove), see controlCenterEditor.js.
     async _enableControlCenterEditor() {
         if (this._ccEditor) return;
@@ -522,6 +538,7 @@ export class TopBarModule {
     }
 
     _disableControlCenterEditor() {
+        try { Main.panel.statusArea.quickSettings?.menu?.box?.remove_style_class_name('mak-cc-pills-only'); } catch (e) {}
         try { this._ccEditor?.disable(); } catch (e) { console.warn('[Mak TopBar] CC editor disable:', e); }
         this._ccEditor = null;
     }

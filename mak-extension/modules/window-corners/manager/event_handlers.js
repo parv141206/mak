@@ -290,7 +290,7 @@ function updateEffect(actor) {
     try {
         const c = cfg.borderColor;   // [r, g, b, a] 0..1
         const inner = c ? `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${c[3]})` : null;
-        updateRim(actor, effect, inner);
+        updateRim(actor, effect, inner, getPref('border-width'));
     } catch (e) {
         console.error('[mak rim]', e);
     }

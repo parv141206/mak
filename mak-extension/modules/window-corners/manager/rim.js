@@ -46,7 +46,7 @@ export function ensureRim(actor) {
     return data.rim;
 }
 
-export function updateRim(actor, effect, innerColor) {
+export function updateRim(actor, effect, innerColor, innerWidth = 1) {
     const rim = ensureRim(actor);
     if (!rim)
         return;
@@ -70,7 +70,8 @@ export function updateRim(actor, effect, innerColor) {
     const outerColor = single
         ? (dark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.22)')
         : (dark ? 'rgba(0,0,0,0.85)' : 'rgba(0,0,0,0.2)');
-    const key = `${x},${y},${w},${h},${r},${dark},${innerColor},${single}`;
+    const bw = Math.max(0, Math.round(innerWidth ?? 1));
+    const key = `${x},${y},${w},${h},${r},${dark},${innerColor},${single},${bw}`;
     if (rim._key === key && rim.visible)
         return;
     rim._key = key;
@@ -78,10 +79,11 @@ export function updateRim(actor, effect, innerColor) {
     rim.set_size(w, h);
     rim.style = `border: 1px solid ${outerColor}; border-radius: ${r}px; background-color: transparent;`;
     const inner = rim._inner;
-    if (dark && innerColor && !single) {
+    // Inner line = the user's Border Width / Color (both modes); 0 width = outer hairline only.
+    if (innerColor && !single && bw > 0) {
         inner.set_position(1, 1);
         inner.set_size(w - 2, h - 2);
-        inner.style = `border: 1px solid ${innerColor}; border-radius: ${Math.max(0, r - 1)}px; background-color: transparent;`;
+        inner.style = `border: ${bw}px solid ${innerColor}; border-radius: ${Math.max(0, r - 1)}px; background-color: transparent;`;
         inner.show();
     } else {
         inner.hide();

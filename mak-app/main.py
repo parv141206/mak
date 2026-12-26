@@ -1338,8 +1338,8 @@ class MakAppWindow(Adw.ApplicationWindow):
                      b.get_battery_colored, b.set_battery_colored)
 
         cc = self._group(page, "Control Center")
-        self._switch(cc, "Separate Glass Tiles", "Each control floats as its own piece of glass",
-                     b.get_quick_settings_pills_mode, b.set_quick_settings_pills_mode)
+        self._switch(cc, "Pills Only", "No panel background: each control floats on its own, like macOS",
+                     b.get_cc_pills_only, b.set_cc_pills_only)
         self._spin(cc, "Corner Radius", None, 10, 40, 1, b.get_cc_radius, b.set_cc_radius)
         tiles = self._expander(cc, "Tiles", "Tile corners, tint and blur")
         self._spin(tiles, "Corner Radius", None, 10, 30, 1, b.get_quick_settings_toggle_radius, b.set_quick_settings_toggle_radius)
@@ -1741,6 +1741,8 @@ class MakApplication(Adw.Application):
 
 
 def main():
+    GLib.set_application_name("Mak")
+    GLib.set_prgname("org.gnome.shell.extensions.mak.controlcenter")
     app = MakApplication()
     return app.run(sys.argv)
 

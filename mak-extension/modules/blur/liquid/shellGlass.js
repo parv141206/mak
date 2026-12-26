@@ -119,7 +119,14 @@ export class ShellGlass {
         // Every PopupMenu: panel menus, Quick Settings, calendar, desktop and dock menus.
         const self = this;
         this._injections.overrideMethod(PopupMenu.PopupMenu.prototype, 'open', original => function (...args) {
-            try { self._track(this.box); } catch (e) { self._err(e); }
+            try {
+                // Control Center "pills only": no panel glass, just the individual tiles.
+                if (this.box?.has_style_class_name?.('mak-cc-pills-only')) {
+                    if (self._tracked.has(this.box)) self._untrack(this.box);
+                } else {
+                    self._track(this.box);
+                }
+            } catch (e) { self._err(e); }
             return original.apply(this, args);
         });
 
