@@ -78,6 +78,11 @@ def _css(m):
     sidebar = c(m.sidebar_bg)
     menu = c(m.menu_solid)
     base = ADW_GTK3.format("adw-gtk3-dark" if m.dark else "adw-gtk3")
+    if not os.path.exists(base):
+        # adw-gtk3 not installed: GTK 3's built-in Adwaita is always there (without a base,
+        # menus and labels fall back to white text on our light surfaces)
+        base = ("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css" if m.dark
+                else "resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css")
     tb_shadow = m.tb_shadow
     p = m.palette
     return f"""/* mak-design GTK 3: {m.version} {m.mode}. Generated — edit tokens, not this file. */
@@ -225,6 +230,9 @@ menu, .menu, .context-menu {{
   background-color: {menu}; border: 0.5px solid {c(m.mat_menu.highlight)};
 }}
 .csd menu, .csd .menu, .csd .context-menu {{ border-radius: {px(m.menu_radius)}; }}
+menu, .menu, .context-menu {{ color: {c(m.label)}; }}
+menu menuitem label, .menu menuitem label, .context-menu menuitem label {{ color: inherit; }}
+menu menuitem:disabled, .menu menuitem:disabled, .context-menu menuitem:disabled {{ color: {c(m.label3)}; }}
 menu menuitem, .menu menuitem, .context-menu menuitem {{
   min-height: {px(m.menu_row_h)}; padding: 0 {px(m.menu_row_inset - m.menu_row_inset)}; border-radius: {px(m.menu_row_radius)};
 }}
