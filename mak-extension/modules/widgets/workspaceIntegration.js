@@ -167,9 +167,7 @@ export class WorkspaceIntegration {
     };
 
     backgroundGroup.add_child(clone);
-    // mak: fade the sliding copies out; the real widgets fade back in when the slide ends.
     clone.opacity = 255;
-    clone.ease({opacity: 0, duration: 140, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
     backgroundGroup.connectObject(CHILD_ADDED, (_actor, child) => {
       if (child !== clone && clone.get_parent() === backgroundGroup) {
         backgroundGroup.set_child_above_sibling(clone, null);
@@ -189,17 +187,6 @@ export class WorkspaceIntegration {
       this._addWorkspaceAnimationClone(workspaceGroup);
     };
 
-    // mak: the incoming workspace's clone may not paint, so the real widgets would pop in
-    // ("BAM") when the slide ends. Keep them transparent during the slide, then fade in.
-    const source = this._source;
-    if (!source) return;
-    source.remove_transition('opacity');
-    source.opacity = 0;
-    monitorGroup.connectObject('destroy', () => {
-      if (this._source !== source) return;
-      source.remove_transition('opacity');
-      source.ease({opacity: 255, duration: 260, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-    }, this);
   };
 
   _overviewPreviewTargets() {
