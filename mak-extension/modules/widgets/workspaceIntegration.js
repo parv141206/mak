@@ -166,26 +166,71 @@ export class WorkspaceIntegration {
       clone.add_effect(new Clutter.DesaturateEffect({factor: dim.factor}));
     };
 
-    backgroundGroup.add_child(clone);
+    // mak: widgets stay put while workspaces slide. Each workspace's copy is clipped to that
+    // workspace and counter-shifted every frame, so together they show one still set of widgets
+    // with the windows sliding over them.
+    const holder = new Clutter.Actor({
+      reactive: false, x: 0, y: 0, width: monitor.width, height: monitor.height, clip_to_allocation: true,
+    });
+    holder.add_child(clone);
+    holder._makClone = clone;
+    holder._makGroup = workspaceGroup;
+    backgroundGroup.add_child(holder);
     clone.opacity = 255;
     backgroundGroup.connectObject(CHILD_ADDED, (_actor, child) => {
-      if (child !== clone && clone.get_parent() === backgroundGroup) {
-        backgroundGroup.set_child_above_sibling(clone, null);
+      if (child !== holder && holder.get_parent() === backgroundGroup) {
+        backgroundGroup.set_child_above_sibling(holder, null);
       };
-    }, clone);
+    }, holder);
 
-    clone.connectObject('destroy', () => this._workspaceAnimationClones.delete(clone), clone);
+    holder.connectObject('destroy', () => this._workspaceAnimationClones.delete(holder), holder);
 
-    this._workspaceAnimationClones.add(clone);
-    backgroundGroup.set_child_above_sibling(clone, null);
+    this._workspaceAnimationClones.add(holder);
+    backgroundGroup.set_child_above_sibling(holder, null);
+    return holder;
   };
 
   _addWorkspaceAnimationMonitorGroup(monitorGroup) {
     if (monitorGroup.index !== Main.layoutManager.primaryIndex) return;
 
+    const holders = [];
     for (const workspaceGroup of monitorGroup._workspaceGroups ?? []) {
-      this._addWorkspaceAnimationClone(workspaceGroup);
+      const h = this._addWorkspaceAnimationClone(workspaceGroup);
+      if (h) holders.push(h);
     };
+    // The widgets' cards cache their rendering (blur/corner offscreens) and every copy shares
+    // that cache. The first workspace painted stays unclipped so the cache is always complete;
+    // later workspaces paint over it and clip their copy to themselves (so it can't cover the
+    // earlier workspace's windows).
+    holders.forEach((h, i) => { h.clip_to_allocation = i > 0; });
+    // the dark gap GNOME leaves between sliding workspaces belongs to neither workspace:
+    // one more still copy behind both fills it, so the widgets don't get a missing strip
+    try {
+      const container = monitorGroup._container;
+      if (container && this._source) {
+        const gap = new Clutter.Clone({ source: this._source, reactive: false, x: 0, y: 0 });
+        monitorGroup.insert_child_below(gap, container);
+        this._workspaceAnimationClones.add(gap);
+        gap.connectObject('destroy', () => this._workspaceAnimationClones.delete(gap), gap);
+      };
+    } catch (e) {}
+    if (!holders.length) return;
+    const pin = () => {
+      try {
+        const c = monitorGroup._container;
+        for (const h of holders) {
+          if (!h.get_parent()) continue;
+          const g = h._makGroup;
+          h._makClone.set_position(-Math.round(c.x + g.x), -Math.round(c.y + g.y));
+        };
+      } catch (e) {}
+    };
+    monitorGroup.connectObject('notify::progress', pin, 'notify::allocation', pin, this);
+    const laterId = global.compositor.get_laters().add(Meta.LaterType.BEFORE_REDRAW, () => { pin(); return false; });
+    monitorGroup.connectObject('destroy', () => {
+      try { global.compositor.get_laters().remove(laterId); } catch (e) {}
+    }, this);
+    pin();
 
   };
 
