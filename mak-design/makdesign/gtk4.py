@@ -82,7 +82,7 @@ def _vars(m):
         "--mak-popover-bg": c(m.popover_solid), "--mak-popover-shadow": m.mat_popover.shadow,
         "--mak-tooltip-bg": c(m.tooltip_bg), "--mak-tooltip-fg": c(m.tooltip_fg),
         "--mak-group-bg": c(m.group_bg), "--mak-group-border": c(m.group_border), "--mak-form-sep": c(m.form_sep),
-        "--mak-sel-unfocused": c(m.sel_unfocused), "--mak-alt-row": c(m.alt_row),
+        "--mak-sel-unfocused": c(m.sel_unfocused), "--mak-alt-row": c(m.alt_row), "--mak-row-hover": "rgba(255,255,255,0.07)" if m.mode == "dark" else "rgba(0,0,0,0.055)",
         "--mak-alert-cancel-bg": c(m.alert_cancel_bg), "--mak-alert-cancel-fg": c(m.alert_cancel_fg),
         "--mak-alert-preferred": m.alert_preferred, "--mak-alert-shadow": m.alert_shadow,
     }
@@ -119,6 +119,7 @@ def emit(version, prefs=None):
     sep_v = (m.menu_sep_h - 1) / 2
     row_pad = m.menu_text_x - m.menu_row_inset
     fw, cw, mw = _w(m.title_weight_bar), _w(m.control_weight), _w(m.menu_weight)
+    zebra_inset = 0 if m.list_sel_radius == 0 else 10  # Mojave: classic edge-to-edge stripes
 
     out.append(f"""
 /* ── type ─────────────────────────────────────────────────────────────── */
@@ -459,6 +460,15 @@ list.boxed-list > row.activatable:hover {{ background-color: var(--mak-fill3); }
 preferencesgroup > box > box.header .heading, preferencesgroup .title {{ font-size: 13px; font-weight: 700; }}
 .card, button.card {{ border-radius: {px(m.group_radius)}; background-color: var(--mak-group-bg); box-shadow: inset 0 0 0 0.5px var(--mak-group-border); }}
 listview > row, columnview > listview > row, list > row, gridview > child {{ border-radius: {px(m.list_sel_radius)}; }}
+/* Finder-style zebra rows in every table view (Files list view, file chooser, …).
+ * GTK keeps the parity tied to the item while scrolling, so the stripes don't swap. */
+columnview > listview > row:nth-child(even) {{ background-color: var(--mak-alt-row); }}
+columnview > listview > row.activatable:hover:not(:selected) {{ background-color: var(--mak-row-hover); }}
+.nautilus-list-view columnview {{ padding-left: {px(zebra_inset)}; padding-right: {px(zebra_inset)}; }}
+.nautilus-list-view columnview > listview {{ margin-left: -{px(zebra_inset)}; margin-right: -{px(zebra_inset)}; border-spacing: 0; padding-top: 4px; }}
+.nautilus-list-view columnview > listview > row {{ margin-left: {px(zebra_inset)}; margin-right: {px(zebra_inset)}; border-radius: {px(m.list_sel_radius)}; }}
+.nautilus-list-view .nautilus-view-cell {{ padding-top: 4px; padding-bottom: 4px; }}
+.nautilus-list-view.compact .nautilus-view-cell {{ padding-top: 2px; padding-bottom: 2px; }}
 columnview > listview > row:selected, listview > row:selected, gridview > child:selected, treeview.view:selected {{
   background-color: var(--accent-bg-color); color: #ffffff;
 }}
