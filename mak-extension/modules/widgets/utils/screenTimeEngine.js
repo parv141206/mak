@@ -380,7 +380,21 @@ export const screenTimeEngine = {
 				return null;
 			};
 			const app = Shell.WindowTracker.get_default().get_window_app(focusedWindow);
-			return app?.get_id() || app?.get_name() || null;
+			const id = app?.get_id() || '';
+			// mak: windows the shell can't match to a .desktop file get throwaway "window:N"
+			// ids (new every launch, no icon): key them by their window class instead.
+			if (!id || id.startsWith('window:')) {
+				const wmClass = focusedWindow.get_wm_class?.() || focusedWindow.get_wm_class_instance?.() || '';
+				if (wmClass) {
+					const appSystem = Shell.AppSystem.get_default();
+					const found = appSystem.lookup_desktop_wm_class?.(wmClass) ||
+						appSystem.lookup_app(`${wmClass}.desktop`) ||
+						appSystem.lookup_app(`${wmClass.toLowerCase()}.desktop`);
+					if (found?.get_id()) return found.get_id();
+					return `wmclass:${wmClass}`;
+				};
+			};
+			return id || app?.get_name() || null;
 		} catch (error) {
 			console.debug(`Could not resolve focused application: ${error}`);
 			return null;
