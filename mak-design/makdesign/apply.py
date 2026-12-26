@@ -204,6 +204,7 @@ def apply(p=None, session_files=True):
             break
     for schema, key, val in sets:
         _gs("set", schema, key, val)
+    _sync_gtk3_ini(name, dark)
     _sync_mak(p)
     _flatpak()
     save_session_keys()
@@ -219,8 +220,45 @@ def sync_gtk3_variant():
     want = base + "-dark" if _is_dark_scheme() else base
     if want != cur:
         _gs("set", "org.gnome.desktop.interface", "gtk-theme", want)
+    _sync_gtk3_ini(want, _is_dark_scheme())
+    # follow light/dark only while the border colour is still mak's default (keep user edits)
     if _has_key(MAK_SCHEMA, "corner-border-color"):
-        _gs("set", MAK_SCHEMA, "corner-border-color", _corner_border())
+        cur_b = _gs("get", MAK_SCHEMA, "corner-border-color").strip("'")
+        if cur_b in ("rgba(255, 255, 255, 0.14)", "rgba(0, 0, 0, 0.12)"):
+            _gs("set", MAK_SCHEMA, "corner-border-color", _corner_border())
+
+
+def _sync_gtk3_ini(theme, dark):
+    """GTK 3 / X11 apps (Electron native menus: VS Code, Chrome) also read gtk-3.0/settings.ini.
+    Another rice left it on a dark theme with prefer-dark, giving white text on light menus:
+    keep it on mak's theme and the current light/dark."""
+    path = os.path.join(CONFIG, "gtk-3.0", "settings.ini")
+    want = {"gtk-theme-name": theme, "gtk-application-prefer-dark-theme": "1" if dark else "0"}
+    lines = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        pass
+    if not any(l.strip() == "[Settings]" for l in lines):
+        lines = ["[Settings]"] + lines
+    seen = set()
+    for i, l in enumerate(lines):
+        k = l.split("=", 1)[0].strip()
+        if k in want:
+            lines[i] = f"{k}={want[k]}"
+            seen.add(k)
+    at = next(i for i, l in enumerate(lines) if l.strip() == "[Settings]") + 1
+    for k, v in want.items():
+        if k not in seen:
+            lines.insert(at, f"{k}={v}")
+    lines = [l for l in lines if not l.startswith("# glyph:")]
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    except Exception:
+        pass
 
 
 def _corner_border():
