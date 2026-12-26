@@ -31,28 +31,55 @@ export class CcPillGlass {
         const parent = bp?.get_parent();
         if (!bp || !parent) return;
         this._bp = bp;
-        this._layer = new Clutter.Actor({ reactive: false, visible: false });
-        parent.insert_child_below(this._layer, bp);
-        // follow the menu's open/close fade and slide
-        for (const p of ['opacity', 'translation-x', 'translation-y'])
-            bp.bind_property(p, this._layer, p, 1 /* SYNC_CREATE */);
+        this._parent = parent;
+        this._layers = new Map(); // top-level part (panel, submenu overlay) -> glass layer under it
+        this._shown = false;
         this._menu.connectObject('open-state-changed', (_m, open) => {
-            if (open) { this._scan(); this._layer.show(); this._queueSync(); }
-            else this._layer.hide();
+            if (open) this._onOpen();
+            else this._onClose();
         }, this);
         bp.connectObject('notify::allocation', () => this._queueSync(), this);
-        if (this._menu.isOpen) { this._scan(); this._layer.show(); this._queueSync(); }
+        if (this._menu.isOpen) this._onOpen();
+    }
+
+    _onOpen() {
+        this._shown = true;
+        this._scan();
+        for (const l of this._layers.values()) l.show();
+        this._queueSync();
+        // submenus (Wi-Fi, Bluetooth, …) appear after the menu opens: pick up new pills
+        // a few times a second, only while the Control Center is open
+        if (!this._pollId) {
+            this._pollId = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 150, () => {
+                this._scan();
+                this._queueSync();
+                return GLib.SOURCE_CONTINUE;
+            });
+        }
+    }
+
+    _onClose() {
+        this._shown = false;
+        for (const l of this._layers?.values() ?? []) l.hide();
+        if (this._pollId) GLib.source_remove(this._pollId);
+        this._pollId = 0;
     }
 
     disable() {
         if (this._syncId) GLib.source_remove(this._syncId);
         this._syncId = 0;
+        if (this._pollId) GLib.source_remove(this._pollId);
+        this._pollId = 0;
+        for (const [a, align] of this._centered ?? []) { try { a.y_align = align; } catch (e) {} }
+        this._centered = null;
         this._menu?.disconnectObject(this);
         this._bp?.disconnectObject(this);
+        for (const top of this._layers?.keys() ?? []) { try { top.disconnectObject(this); } catch (e) {} }
         for (const pill of this._pills.keys()) { try { pill.disconnectObject(this); } catch (e) {} }
         this._pills.clear();
-        this._layer?.destroy();
-        this._layer = null;
+        for (const l of this._layers?.values() ?? []) { try { l.destroy(); } catch (e) {} }
+        this._layers = null;
+        this._parent = null;
         this._menu = null;
         this._bp = null;
     }
@@ -68,8 +95,7 @@ export class CcPillGlass {
     }
 
     _scan() {
-        const box = this._menu?.box;
-        if (!box || !this._layer) return;
+        if (!this._parent || !this._layers) return;
         const walk = (actor, depth) => {
             if (this._pills.size >= MAX_PILLS || depth > 12) return;
             for (const child of actor.get_children()) {
@@ -77,7 +103,12 @@ export class CcPillGlass {
                 walk(child, depth + 1);
             }
         };
-        try { walk(box, 0); } catch (e) { console.warn('[Mak CC] pill glass scan:', e); }
+        // the panel itself and GNOME's submenu overlay are separate children of the menu actor
+        const layers = new Set(this._layers.values());
+        try {
+            for (const top of this._parent.get_children())
+                if (!layers.has(top) && top.visible) walk(top, 0);
+        } catch (e) { console.warn('[Mak CC] pill glass scan:', e); }
     }
 
     _add(pill) {
@@ -94,14 +125,38 @@ export class CcPillGlass {
             frost.add_effect_with_name('blur', blur);
             const mask = new CornerEffect({ radius: 999 });
             glass.add_effect_with_name('mask', mask);
-            this._layer.add_child(glass);
-            this._pills.set(pill, { glass, frost, clone, mask, blur });
+            const top = this._topOf(pill);
+            if (!top) { glass.destroy(); return; }
+            this._layerFor(top).add_child(glass);
+            this._pills.set(pill, { glass, frost, clone, mask, blur, top });
             pill.connectObject('notify::allocation', () => this._queueSync(),
                 'notify::visible', () => this._queueSync(),
+                'notify::mapped', () => this._queueSync(),
                 'destroy', () => this._remove(pill), this);
         } catch (e) {
             console.warn('[Mak CC] pill glass add:', e);
         }
+    }
+
+    _topOf(actor) {
+        for (let a = actor; a; a = a.get_parent()) {
+            if (a.get_parent() === this._parent) return a;
+        }
+        return null;
+    }
+
+    _layerFor(top) {
+        let layer = this._layers.get(top);
+        if (layer) return layer;
+        layer = new Clutter.Actor({ reactive: false, visible: this._shown });
+        this._parent.insert_child_below(layer, top);
+        // follow that part's open/close fade and slide
+        for (const p of ['opacity', 'translation-x', 'translation-y'])
+            top.bind_property(p, layer, p, 1 /* SYNC_CREATE */);
+        top.connectObject('notify::allocation', () => this._queueSync(),
+            'destroy', () => { try { layer.destroy(); } catch (e) {} this._layers?.delete(top); }, this);
+        this._layers.set(top, layer);
+        return layer;
     }
 
     _remove(pill) {
@@ -110,8 +165,22 @@ export class CcPillGlass {
         try { r?.glass.destroy(); } catch (e) {}
     }
 
+    _roundFix(pill) {
+        // a round button (radius ≥ half its size) stretched taller than wide by its row would
+        // be an oval: let it keep its natural (square) height, centred in the row
+        try {
+            const r = pill.get_theme_node().get_border_radius(St.Corner.TOPLEFT);
+            const [w, h] = pill.get_size();
+            if (r * 2 >= Math.min(w, h) && w < 90 && h > w + 1) {
+                this._centered ??= new Map();
+                if (!this._centered.has(pill)) this._centered.set(pill, pill.y_align);
+                pill.y_align = Clutter.ActorAlign.CENTER;
+            }
+        } catch (e) {}
+    }
+
     _queueSync() {
-        if (this._syncId || !this._layer) return;
+        if (this._syncId || !this._layers) return;
         this._syncId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._syncId = 0;
             try { this._sync(); } catch (e) { console.warn('[Mak CC] pill glass sync:', e); }
@@ -120,17 +189,18 @@ export class CcPillGlass {
     }
 
     _sync() {
-        const bp = this._bp;
-        if (!bp || !this._layer?.visible) return;
+        if (!this._parent || !this._shown) return;
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
         const dark = !this._menu?.box?.has_style_class_name('mak-cc-light');
         // stage position of the layer's origin, without the menu's slide
-        const [px, py] = this._layer.get_parent().get_transformed_position();
+        const [px, py] = this._parent.get_transformed_position();
         for (const [pill, r] of this._pills) {
             if (!pill.mapped || !pill.visible) { r.glass.hide(); continue; }
-            // pill position in the BoxPointer's (untranslated) space, then in the layer's
-            const v = pill.apply_relative_transform_to_point(bp, new Graphene.Point3D({ x: 0, y: 0, z: 0 }));
-            const x = Math.round(bp.x + v.x), y = Math.round(bp.y + v.y);
+            this._roundFix(pill);
+            // pill position in its part's (untranslated) space, then in the layer's
+            const top = r.top;
+            const v = pill.apply_relative_transform_to_point(top, new Graphene.Point3D({ x: 0, y: 0, z: 0 }));
+            const x = Math.round(top.x + v.x), y = Math.round(top.y + v.y);
             const w = Math.round(pill.width), h = Math.round(pill.height);
             r.glass.set_position(x, y);
             r.glass.set_size(w, h);
