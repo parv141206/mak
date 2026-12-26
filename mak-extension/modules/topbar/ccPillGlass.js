@@ -15,7 +15,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { CornerEffect } from '../blur/bms/effects/corner.js';
 
 const MAX_PILLS = 48;
-const BLEED = 40; // blur a larger area than the pill so its edges don't fade to transparent
+const BLEED = 56; // blur a larger area than the pill so its edges don't fade to transparent
 
 export class CcPillGlass {
     constructor() {
@@ -120,15 +120,18 @@ export class CcPillGlass {
             const clone = new Clutter.Clone({ source: global.window_group, reactive: false });
             frost.add_child(clone);
             glass.add_child(frost);
+            // a frosted tint over the blur keeps text readable on any wallpaper or window
+            const tint = new St.Widget({ reactive: false });
+            glass.add_child(tint);
             const blur = new Shell.BlurEffect({ mode: Shell.BlurMode.ACTOR, brightness: 1.0 });
-            try { blur.radius = 26; } catch (e) { blur.sigma = 13; }
+            try { blur.radius = 40; } catch (e) { blur.sigma = 20; }
             frost.add_effect_with_name('blur', blur);
             const mask = new CornerEffect({ radius: 999 });
             glass.add_effect_with_name('mask', mask);
             const top = this._topOf(pill);
             if (!top) { glass.destroy(); return; }
             this._layerFor(top).add_child(glass);
-            this._pills.set(pill, { glass, frost, clone, mask, blur, top });
+            this._pills.set(pill, { glass, frost, clone, mask, blur, top, tint });
             pill.connectObject('notify::allocation', () => this._queueSync(),
                 'notify::visible', () => this._queueSync(),
                 'notify::mapped', () => this._queueSync(),
@@ -212,6 +215,10 @@ export class CcPillGlass {
             r.mask.height = h;
             r.mask.radius = rad / scale;
             r.blur.brightness = dark ? 0.72 : 1.0;
+            r.tint.set_position(0, 0);
+            r.tint.set_size(w, h);
+            const tintCss = dark ? 'background-color: rgba(30, 30, 34, 0.50);' : 'background-color: rgba(250, 250, 252, 0.58);';
+            if (r.tint.style !== tintCss) r.tint.style = tintCss;
             r.glass.show();
         }
     }

@@ -3651,3 +3651,11 @@
     border-width: 0 !important;
     box-shadow: none !important;
 }
+
+/* pills only: "Edit Controls" gets its own glass pill so it reads on any wallpaper */
+.mak-cc-pills-only .mak-cc-edit-btn {
+    background-color: rgba(255, 255, 255, 0.10);
+    border-radius: 999px;
+    padding: 6px 16px;
+}
+.mak-cc-pills-only.mak-cc-light .mak-cc-edit-btn { background-color: rgba(0, 0, 0, 0.05); color: rgba(0, 0, 0, 0.75); }
