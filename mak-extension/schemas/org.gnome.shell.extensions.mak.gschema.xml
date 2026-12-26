@@ -1872,6 +1872,11 @@
       <summary>Liquid Glass on shell surfaces</summary>
       <description>Blur and lens the backdrop of every shell menu, popup, banner, HUD, switcher and dialog with one shared glass material. Off: the same surfaces use the solid material.</description>
     </key>
+    <key type="s" name="icon-style">
+      <default>''</default>
+      <summary>Icon style</summary>
+      <description>Icon theme picked in mak's Appearance (re-applied every session). Empty: follow the design.</description>
+    </key>
     <key type="b" name="control-center-pills-only">
       <default>false</default>
       <summary>Control Center pills only</summary>

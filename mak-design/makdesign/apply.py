@@ -178,8 +178,18 @@ def apply(p=None, session_files=True):
     # keep a mak icon style the user picked (Mak-Icons-Dark / -Tinted-* / -Clear-*)
     cur = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "icon-theme"],
                          capture_output=True, text=True).stdout.strip().strip("'")
-    keep_icons = cur.startswith("Mak-Icons-") and any(
-        os.path.isdir(os.path.join(d, cur)) for d in (os.path.join(HOME, ".local/share/icons"), "/usr/share/icons"))
+    roots = (os.path.join(HOME, ".local/share/icons"), os.path.join(HOME, ".icons"), "/usr/share/icons")
+    # the style picked in mak's Appearance wins (stored in mak's settings so it survives logout)
+    picked = _gs("get", MAK_SCHEMA, "icon-style").strip("'") if _has_key(MAK_SCHEMA, "icon-style") else ""
+    if picked == "MacTahoe-dark":  # "Default": follow the design
+        picked = ""
+    if picked in ("Mak-Icons-Clear-Dark", "Mak-Icons-Clear-Light"):
+        picked = "Mak-Icons-Clear-Dark" if dark else "Mak-Icons-Clear-Light"
+    if picked and any(os.path.isdir(os.path.join(d, picked)) for d in roots):
+        sets.append(("org.gnome.desktop.interface", "icon-theme", picked))
+        cur = picked
+    keep_icons = (bool(picked) and cur == picked) or (cur.startswith("Mak-Icons-") and any(
+        os.path.isdir(os.path.join(d, cur)) for d in roots))
     for icon in (() if keep_icons else ("MacTahoe", "WhiteSur", "MacTahoe-dark")):
         if os.path.isdir(os.path.join(HOME, ".local/share/icons", icon)) or os.path.isdir("/usr/share/icons/" + icon) \
                 or os.path.isdir(os.path.join(HOME, ".icons", icon)):

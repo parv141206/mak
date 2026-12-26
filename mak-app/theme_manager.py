@@ -1210,6 +1210,13 @@ def get_icon_theme_for_accent(accent=None, is_dark=True):
                              capture_output=True, text=True).stdout.strip().strip("'\"")
     except Exception:
         cur = ""
+    try:
+        from settings_bridge import MakSettingsBridge
+        picked = MakSettingsBridge().get_icon_style()
+    except Exception:
+        picked = ""
+    if picked and picked != "MacTahoe-dark":
+        cur = picked
     if cur.startswith("Mak-Icons-"):
         want = cur
         if cur in ("Mak-Icons-Clear-Dark", "Mak-Icons-Clear-Light"):

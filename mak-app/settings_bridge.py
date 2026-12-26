@@ -1137,6 +1137,8 @@ class MakSettingsBridge:
     def set_notification_radius(self, v): self._set_i("notification-radius", None, None, v)
 
     # ── Quick Settings Individual Liquid Glass Pills Mode ──
+    def get_icon_style(self): return self._get_s("icon-style", None, None, "")
+    def set_icon_style(self, v): self._set_s("icon-style", None, None, v)
     def get_cc_pills_only(self): return self._get_b("control-center-pills-only", None, None, False)
     def set_cc_pills_only(self, v): self._set_b("control-center-pills-only", None, None, v)
 

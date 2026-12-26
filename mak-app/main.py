@@ -973,6 +973,11 @@ class MakAppWindow(Adw.ApplicationWindow):
             return self.iface.get_string("icon-theme")
 
         def icons_set(v):
+            # remember it in mak's settings: the session restore at logout resets icon-theme
+            try:
+                self.bridge.set_icon_style(v)
+            except Exception as e:
+                print(f"[mak] icon style not saved: {e}")
             if icons_get() != v:
                 self.iface.set_string("icon-theme", v)
 
