@@ -1413,8 +1413,14 @@ export class ControlCenterEditor {
             g.add_style_class_name('mak-cc-light');
         try {
             const bg = this._menu.box.get_theme_node().get_background_color();
-            const a = Math.max(bg.alpha, 238) / 255;
-            g.set_style(`background-color: rgba(${bg.red},${bg.green},${bg.blue},${a.toFixed(2)});`);
+            if (bg.alpha < 40) {
+                // "Pills Only" leaves the panel transparent (reads as black): use a real material
+                g.set_style(this._light ? 'background-color: rgba(246, 246, 248, 0.99);'
+                    : 'background-color: rgba(32, 32, 35, 0.99);');
+            } else {
+                const a = Math.max(bg.alpha, 238) / 255;
+                g.set_style(`background-color: rgba(${bg.red},${bg.green},${bg.blue},${a.toFixed(2)});`);
+            }
         } catch (e) {}
 
         // Search
